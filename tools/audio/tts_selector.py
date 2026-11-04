@@ -7,6 +7,7 @@ the tool file in tools/audio/; no changes to this selector are needed.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from tools.base_tool import (
@@ -304,6 +305,12 @@ class TTSSelector(BaseTool):
 
         candidates = filter_explicit_route(inputs, candidates)
         preferred = inputs.get("preferred_provider", "auto")
+        if preferred == "auto":
+            # A standing preference for a provider (e.g. the local, free
+            # mlx_indextts over hosted TTS) can be set once in .env. It is a
+            # preference, not a pin: if that provider is unavailable the
+            # scored ranking below still applies.
+            preferred = (os.environ.get("TTS_PREFERRED_PROVIDER") or "auto").strip()
         allowed = set(inputs.get("allowed_providers") or [])
         if allowed:
             candidates = [tool for tool in candidates if tool.provider in allowed]

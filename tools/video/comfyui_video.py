@@ -8,6 +8,7 @@ via the ``workflow_json`` input.
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,14 @@ from tools.base_tool import (
     ToolTier,
 )
 from tools._comfyui.client import ComfyUIClient, ComfyUIError
+from tools._comfyui.library import (
+    default_workflow_key,
+    descriptor_models,
+    get_descriptor,
+    list_workflow_keys,
+    resolve_default_workflow,
+    resolve_workflow_file,
+)
 from tools._comfyui.metadata import (
     BUNDLED_MODEL_STACKS,
     COMFYUI_SETUP_OFFER,
@@ -233,6 +242,27 @@ class ComfyUIVideo(BaseTool):
                 "type": "string",
                 "description": "Optional path to a ComfyUI workflow JSON file. Requires output_node.",
             },
+            "workflow_key": {
+                "type": "string",
+                "description": (
+                    "Key of a workflow in the shared library "
+                    "(tools/_comfyui/workflows/). Resolved by file stem, so "
+                    "'wan22-t2v-4step' finds wan22-t2v-4step.json. Requires output_node."
+                ),
+            },
+            "workflow_prompt_node": {
+                "type": "string",
+                "description": (
+                    "Node id in a custom workflow whose prompt input should "
+                    "receive this call's prompt — lets one exported workflow be "
+                    "reused for every shot."
+                ),
+            },
+            "workflow_prompt_input": {
+                "type": "string",
+                "default": "text",
+                "description": "Input name on that node (usually 'text').",
+            },
             "output_node": {
                 "type": "string",
                 "description": "ComfyUI output node ID for custom workflow_json/workflow_path.",
@@ -319,6 +349,16 @@ class ComfyUIVideo(BaseTool):
     def get_status(self) -> ToolStatus:
         if not self._client.is_available():
             return ToolStatus.UNAVAILABLE
+        # A configured default workflow is what this instance will actually
+        # run, so its models decide readiness — not the bundled WAN stack.
+        resolved = resolve_default_workflow("video")
+        if resolved and (os.environ.get("COMFYUI_DEFAULT_VIDEO_WORKFLOW", "").strip()):
+            _key, _path, descriptor = resolved
+            required, _optional = descriptor_models(descriptor)
+            if required:
+                _, missing = self._client.check_models(required)
+                if not missing:
+                    return ToolStatus.AVAILABLE
         statuses = self.operation_statuses()
         if any(status == "available" for status in statuses.values()):
             return ToolStatus.AVAILABLE
@@ -351,6 +391,7 @@ class ComfyUIVideo(BaseTool):
         info["operation_statuses"] = self.operation_statuses()
         info["resource_profiles"] = _RESOURCE_PROFILES
         info["setup_offer"] = self.setup_offer
+        info["default_workflow"] = default_workflow_key("video")
         info["bundled_model_stacks"] = {
             "text_to_video": BUNDLED_MODEL_STACKS["wan22-t2v-4step"],
             "image_to_video": BUNDLED_MODEL_STACKS["wan22-i2v-4step"],
@@ -410,8 +451,22 @@ class ComfyUIVideo(BaseTool):
         return 240.0  # ~4 min
 
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
+        # A configured default workflow takes the same path as an explicit
+        # one: COMFYUI_DEFAULT_VIDEO_WORKFLOW picks the shared-library
+        # workflow this instance should run.
+        default_video = resolve_default_workflow("video")
+        use_default_workflow = (
+            default_video is not None
+            and not inputs.get("workflow_json")
+            and not inputs.get("workflow_path")
+            and not inputs.get("workflow_key")
+            and os.environ.get("COMFYUI_DEFAULT_VIDEO_WORKFLOW", "").strip() != ""
+        )
         custom_workflow = bool(
-            inputs.get("workflow_json") or inputs.get("workflow_path")
+            inputs.get("workflow_json")
+            or inputs.get("workflow_path")
+            or inputs.get("workflow_key")
+            or use_default_workflow
         )
         model_family = str(inputs.get("model_family", "wan2.2"))
         partner_nodes = {
@@ -450,7 +505,7 @@ class ComfyUIVideo(BaseTool):
                     "text_to_video; use an official ComfyUI custom workflow for other modes."
                 ),
             )
-        if custom_workflow and not inputs.get("output_node"):
+        if custom_workflow and not inputs.get("output_node") and not use_default_workflow:
             return ToolResult(
                 success=False,
                 error=(
@@ -503,7 +558,20 @@ class ComfyUIVideo(BaseTool):
         try:
             if custom_workflow:
                 workflow = self._load_custom_workflow(inputs)
-                output_node = str(inputs["output_node"])
+                # A descriptor-driven default carries its own output node.
+                descriptor = (
+                    (default_video[2] if default_video else {}) or {}
+                )
+                output_node = str(
+                    inputs.get("output_node")
+                    or descriptor.get("output_node")
+                    or ""
+                )
+                if not output_node:
+                    raise ComfyUIError(
+                        "No output_node for this workflow — add one to the "
+                        "descriptor, or pass output_node."
+                    )
             elif model_family in partner_nodes:
                 node_class = partner_nodes[model_family]
                 if not self._client.has_node(node_class):
@@ -675,8 +743,63 @@ class ComfyUIVideo(BaseTool):
     @staticmethod
     def _load_custom_workflow(inputs: dict[str, Any]) -> dict:
         if inputs.get("workflow_json"):
-            return json.loads(inputs["workflow_json"])
-        return ComfyUIClient.load_workflow(Path(inputs["workflow_path"]))
+            workflow = json.loads(inputs["workflow_json"])
+        elif not inputs.get("workflow_path") and not inputs.get("workflow_key"):
+            resolved = resolve_default_workflow("video")
+            if resolved is not None:
+                _key, path, descriptor = resolved
+                workflow = ComfyUIClient.load_workflow(path)
+                values = {
+                    "prompt": inputs.get("prompt", ""),
+                    "width": inputs.get("width", 832),
+                    "height": inputs.get("height", 480),
+                    "steps": inputs.get("steps", 4),
+                    "seed": inputs.get("seed") or ComfyUIClient.random_seed(),
+                    "duration": inputs.get("duration"),
+                    "aspect_ratio": inputs.get("aspect_ratio"),
+                    "filename_prefix": Path(
+                        inputs.get("output_path", "comfyui_video.mp4")
+                    ).stem,
+                }
+                patches: dict[str, dict[str, Any]] = {}
+                for spec in descriptor.get("patch", []):
+                    param = spec.get("param")
+                    node = str(spec.get("node"))
+                    node_input = spec.get("input")
+                    if not param or node_input is None:
+                        continue
+                    value = values.get(param)
+                    if value is None:
+                        continue
+                    patches.setdefault(node, {})[str(node_input)] = value
+                if patches:
+                    workflow = ComfyUIClient.patch_workflow(workflow, patches)
+                return workflow
+            return ComfyUIClient.load_workflow(Path(inputs["workflow_path"]))
+        elif inputs.get("workflow_key"):
+            path = resolve_workflow_file(str(inputs["workflow_key"]))
+            if path is None:
+                raise ComfyUIError(
+                    f"Unknown workflow_key {inputs['workflow_key']!r}. "
+                    f"Available: {list_workflow_keys()}"
+                )
+            workflow = ComfyUIClient.load_workflow(path)
+        else:
+            workflow = ComfyUIClient.load_workflow(Path(inputs["workflow_path"]))
+        # Inject the pipeline's prompt into the workflow's own prompt input, so
+        # one exported workflow can be reused across shots without editing it.
+        node_id = inputs.get("workflow_prompt_node")
+        if node_id:
+            input_name = inputs.get("workflow_prompt_input") or "text"
+            if str(node_id) not in workflow:
+                raise ComfyUIError(
+                    f"workflow_prompt_node {node_id!r} is not in the workflow. "
+                    f"Available nodes: {list(workflow.keys())}"
+                )
+            workflow = ComfyUIClient.patch_workflow(
+                workflow, {str(node_id): {input_name: inputs.get("prompt", "")}}
+            )
+        return workflow
 
     @staticmethod
     def _model_name(inputs: dict[str, Any], custom_workflow: bool) -> str:

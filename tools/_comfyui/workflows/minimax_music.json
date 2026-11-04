@@ -1,0 +1,186 @@
+{
+  "35": {
+    "inputs": {
+      "filename_prefix": "audio/audio_minimax_music3",
+      "format": "mp3",
+      "format.quality": "V0",
+      "audio": [
+        "37:43",
+        0
+      ]
+    },
+    "class_type": "SaveAudioAdvanced",
+    "_meta": {
+      "title": "保存音频（高级）"
+    }
+  },
+  "37:6": {
+    "inputs": {
+      "unet_name": "minimax_music3_dit_fp16.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器"
+    }
+  },
+  "37:13": {
+    "inputs": {
+      "caption": "Global Metadata: Modern street hip-hop + trap + 808 bass with skateboarding and basketball audio samples. 92 BPM, F# minor throughout, slight F# major lift on the final chorus. Kinetic, free, urban-youth-energy. Insert song for the street / training / street-fight arc — three male voices representing three American-immigrant / urban sub-cultures. Bai Lü (Nigerian-Chinese mixed, hip-hop dancer + keyboardist + skateboarder, golden beat-driven tenor with a smile in his voice) — the framing voice, he carries the metronome. Lu Xiao (Chinese basketball player, raw-throated teen with sun-bright energy, half-shouted half-sung) — the basketball-court voice. Jiang Ye (half-Japanese half-Chinese loner-fighter, silent fierce low tenor, almost a whisper, the lonely voice) — the orphan. Mood: 节拍不停, 我们不停 (the beat doesn't stop, we don't stop) — three kids on three corners of the same city, all listening to the same beat drop. Modern 2026 American urban setting, Brooklyn-style basketball courts, Venice Beach skateparks, abandoned factories.\n\nVocal Details: Three male leads + 1 群呼 (the basketball-court crowd / skatepark crowd). Bai Lü — golden beat-driven tenor, every line lands on a beat, the smile in his voice is audible, he uses \"节拍\" (beat) as a recurring motif, he even counts the beat out loud in the intro (\"一, 二, 三, 四 — drop\"). Lu Xiao — raw-throated teen tenor, half-shouted half-sung, his voice is the sound of a basketball bouncing, he owns the second half of the chorus. Jiang Ye — silent fierce low tenor, almost a whisper, his verse is the darkest of the three but he doesn't realize it, he thinks he's just being honest. 1 群呼 — a single verse where 12 basketball-court kids shout \"street! street! street!\" in unison. Heavy processing: light vocal distortion on shouted lines, slap-back delay on Bai Lü, side-chain compression ducking under the kick, no pitch correction.\n\nArrangement: Punchy aggressive 808 kick with distortion and side-chain pumping as the rhythmic backbone, layered distorted snare with clap stack, double-time hi-hats with trap swing, distorted sub bass with FM growl on the chorus, distorted 808 with trap hi-hats as the main groove. Skateboard audio samples: wheel grind (vinyl scratch substitute), tail-flick pop, kickflip snap, ollie thump, slide grinds, board-on-concrete. Basketball audio samples: bounce bounce bounce (used as a substitute for the snare on Lu Xiao's verse), single thump, swish, sneakers on court. Neon synth pads (warm analog-style) underneath the verses. Distorted 7-string electric guitar with palm-muted chugs on the chorus only. Trap-soul high hats on the bridge. Frame drum and tambourine shake. Intro: a single skateboard wheel spin + a single basketball bounce + 808 kick + a single neon synth chord + Bai Lü's \"一, 二, 三, 四 — drop\". Verse 1 (Bai Lü): full trap beat + 808 + basketball bounce (used as snare) + male lead. Verse 2 (Lu Xiao): full trap beat + 808 + basketball bounce substituted snare + Lu Xiao voice. Pre-chorus: gang shouts \"street! street! street!\" + 12 basketball-court kids + 808 sub-bass. Chorus: full band + 3 voices stacked. Interlude: drums out, a single neon synth chord + a single skateboard slide + a single basketball bounce + city ambience (sirens, cars, a graffiti spray can). Verse 3 (Jiang Ye): the beat drops to half-time, no basketball bounce, only a single skateboard slide + 808 half-time kick + Jiang Ye's almost-whisper. Bridge: 808 trap-soul high hats + 3 voices trading lines (Bai Lü → Lu Xiao → Jiang Ye) + a single held neon synth chord. Final chorus: full band + 3 voices stacked + 12 basketball-court kids gang shouts + a single skateboard kickflip snap. Tag: 3 voices in unison, \"节拍不停! 我们不停! 街头!\" three times. Outro: 808 kick fades + a single skateboard wheel spin + a single basketball bounce + silence. 3 minutes total.",
+      "lyrics": "[Intro]\n(single skateboard wheel spin + single basketball bounce + 808 kick + single neon synth chord)\n(Bai Lü, golden beat-driven tenor, smile in voice)\n一, 二, 三, 四\nDrop\n\n[Verse 1 — Bai Lü]\nI was a 7-year-old in Lagos watching my father drum on the rooftop\nI was a 9-year-old in Beijing watching my mother practice the qin\nI am a 17-year-old in Brooklyn and I drop the beat between them\n节拍器手环 LED 灯拍在我手腕上 (the metronome wristband's LED hits my wrist)\nThe skateboard wheel says \"go\" the longboard says \"ride\"\nThe MIDI keyboard says \"play\" the basketball says \"shoot\"\nI don't need a team — I am the team when the beat drops\n一, 二, 三, 四\nDrop\n\n(full trap beat + 808 + basketball bounce)\n\n[Verse 2 — Lu Xiao]\nI was a 10-year-old in Shanghai watching my grandfather practice the three-pointer\nI am a 17-year-old in Brooklyn and the orange is still his\nThe court is still lit, the chain is still hot\n球落地 (ball lands) 闷响 (muffled bounce)\nI don't need a team — I have a team that's the orange\nThe orange was his, now the orange is mine\nThe orange was his, the orange is mine, the orange is the team\n一, 二, 三, 四\nDrop\n\n(trap beat + 808 + basketball bounce substituted snare)\n\n[Pre-Chorus — gang shouts, 12 basketball-court kids]\n(gang shouts in unison)\n街头! 街头! 街头!\n(street! street! street!)\n(808 sub-bass drops)\n\n[Chorus — full band, 3 voices stacked, basketball bounce as snare]\n节拍不停 — the wheel doesn't stop turning\n节拍不停 — the longboard doesn't stop rolling\n节拍不停 — the keyboard doesn't stop playing\n节拍不停 — the orange doesn't stop bouncing\nWe are scattered on three corners of the same city\nWe are listening to the same drop\nStreet! Street! Street!\nWe don't kneel — the beat won't kneel\n\n(full band, 3 voices)\n\n[Interlude]\n(drums out, single neon synth chord + single skateboard slide + single basketball bounce + city ambience: sirens, cars, a graffiti spray can)\n(quietly, just the city)\n\n[Verse 3 — Jiang Ye, half-time beat, almost a whisper]\nI was a 6-year-old in Tokyo watching my mother leave\nI was a 9-year-old in Osaka watching my father leave\nI was a 12-year-old in Los Angeles watching the bridge become my home\nI am a 17-year-old in Brooklyn and the bridge is still my home\nThe ember in my cord is still the only color I trust\n节拍不停 (the beat doesn't stop)\nI don't need a team — I don't need anything\n(quieter)\nI don't need a team\n(almost a whisper)\nI don't need a team\nI have a bridge\nThe bridge doesn't need me to be on it\nThe bridge is mine because the bridge is the city\n一, 二, 三, 四\nDrop\n\n(half-time beat, single skateboard slide + 808 half-time kick)\n\n[Bridge — 808 trap-soul high hats, 3 voices trading]\n(Bai Lü → Lu Xiao → Jiang Ye)\nBai Lü: The beat is the metronome\nLu Xiao: The court is the beat\nJiang Ye: The bridge is the court\nBai Lü: The city is the bridge\nLu Xiao: The orange is the city\nJiang Ye: The skateboard is the orange\nBai Lü: The keyboard is the longboard\nLu Xiao: The team is the keyboard\nJiang Ye: The team is the bridge\nBai Lü: Drop\nLu Xiao: Drop\nJiang Ye: Drop\n\n[Final Chorus — full band, 3 voices stacked, 12 basketball-court kids gang shouts, single skateboard kickflip snap]\n节拍不停 — the wheel doesn't stop turning\n节拍不停 — the longboard doesn't stop rolling\n节拍不停 — the keyboard doesn't stop playing\n节拍不停 — the orange doesn't stop bouncing\nWe are scattered on three corners of the same city\nWe are listening to the same drop\nStreet! Street! Street!\nWe don't kneel — the beat won't kneel\n\n[Tag — 3 voices in unison, three times]\n节拍不停! 我们不停! 街头!\n节拍不停! 我们不停! 街头!\n节拍不停! 我们不停! 街头!\n\n[Outro]\n(808 kick fades + single skateboard wheel spin + single basketball bounce + silence)",
+      "seed": [
+        "37:38",
+        0
+      ],
+      "max_duration": 300,
+      "cfg_scale": 1.7,
+      "top_k": 50,
+      "clip": [
+        "37:3",
+        0
+      ]
+    },
+    "class_type": "MiniMaxMusic3TextEncode",
+    "_meta": {
+      "title": "MiniMax Music3 文本编码"
+    }
+  },
+  "37:3": {
+    "inputs": {
+      "clip_name": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP"
+    }
+  },
+  "37:7": {
+    "inputs": {
+      "vae_name": "minimax_music3_dav.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE"
+    }
+  },
+  "37:10": {
+    "inputs": {
+      "conditioning": [
+        "37:13",
+        0
+      ]
+    },
+    "class_type": "ConditioningZeroOut",
+    "_meta": {
+      "title": "条件零化"
+    }
+  },
+  "37:15": {
+    "inputs": {
+      "seconds": [
+        "37:13",
+        1
+      ],
+      "batch_size": 1
+    },
+    "class_type": "EmptyMiniMaxMusic3LatentAudio",
+    "_meta": {
+      "title": "空 MiniMax Music3 潜空间音频"
+    }
+  },
+  "37:9": {
+    "inputs": {
+      "seed": [
+        "37:38",
+        0
+      ],
+      "steps": 30,
+      "cfg": 1.7,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "37:6",
+        0
+      ],
+      "positive": [
+        "37:13",
+        0
+      ],
+      "negative": [
+        "37:10",
+        0
+      ],
+      "latent_image": [
+        "37:15",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器"
+    }
+  },
+  "37:12": {
+    "inputs": {
+      "samples": [
+        "37:9",
+        0
+      ],
+      "vae": [
+        "37:7",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE解码（音频）"
+    }
+  },
+  "37:38": {
+    "inputs": {
+      "seed": 65761503469368
+    },
+    "class_type": "SeedNode",
+    "_meta": {
+      "title": "种子"
+    }
+  },
+  "37:42": {
+    "inputs": {
+      "tile_size": 1536,
+      "overlap": 64,
+      "samples": [
+        "37:9",
+        0
+      ],
+      "vae": [
+        "37:7",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudioTiled",
+    "_meta": {
+      "title": "VAE解码音频（分块）"
+    }
+  },
+  "37:43": {
+    "inputs": {
+      "switch": true,
+      "on_false": [
+        "37:12",
+        0
+      ],
+      "on_true": [
+        "37:42",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "切换"
+    }
+  }
+}

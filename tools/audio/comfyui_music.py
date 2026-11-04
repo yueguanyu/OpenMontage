@@ -30,6 +30,14 @@ from tools.base_tool import (
     ToolTier,
 )
 from tools._comfyui.client import ComfyUIClient, ComfyUIError
+from tools._comfyui.library import (
+    default_workflow_key,
+    descriptor_models,
+    get_descriptor,
+    list_workflow_keys,
+    resolve_default_workflow,
+    resolve_workflow_file,
+)
 from tools._comfyui.metadata import (
     BUNDLED_MODEL_STACKS,
     COMFYUI_SETUP_OFFER,
@@ -122,6 +130,14 @@ class ComfyUIMusic(BaseTool):
                 "type": "string",
                 "description": "Optional path to a ComfyUI workflow JSON file. Requires output_node.",
             },
+            "workflow_key": {
+                "type": "string",
+                "description": (
+                    "Key of a workflow in the shared library "
+                    "(tools/_comfyui/workflows/). Resolved by file stem. "
+                    "Requires output_node."
+                ),
+            },
             "output_node": {
                 "type": "string",
                 "description": "ComfyUI output node ID for custom workflow_json/workflow_path.",
@@ -168,10 +184,21 @@ class ComfyUIMusic(BaseTool):
     def get_status(self) -> ToolStatus:
         if not self._client.is_available():
             return ToolStatus.UNAVAILABLE
-        _, missing = self._client.check_models(_REQUIRED_MODELS)
+        _, missing = self._client.check_models(self._default_models())
         if missing:
             return ToolStatus.DEGRADED
         return ToolStatus.AVAILABLE
+
+    @staticmethod
+    def _default_models() -> list[str]:
+        """Models required by the workflow this instance will actually run."""
+        resolved = resolve_default_workflow("music")
+        if resolved:
+            _key, _path, descriptor = resolved
+            required, _optional = descriptor_models(descriptor)
+            if required:
+                return required
+        return list(_REQUIRED_MODELS)
 
     def estimate_cost(self, inputs: dict[str, Any]) -> float:
         return 0.0
@@ -182,7 +209,11 @@ class ComfyUIMusic(BaseTool):
     def get_info(self) -> dict[str, Any]:
         info = super().get_info()
         info["setup_offer"] = self.setup_offer
-        info["bundled_model_stack"] = BUNDLED_MODEL_STACKS["ace-step-1-t2a"]
+        key = default_workflow_key("music")
+        info["default_workflow"] = key
+        info["bundled_model_stack"] = BUNDLED_MODEL_STACKS.get(
+            key, BUNDLED_MODEL_STACKS["ace-step-1-t2a"]
+        )
         return info
 
     def _log_progress(self, data: dict) -> None:
@@ -196,7 +227,11 @@ class ComfyUIMusic(BaseTool):
             print(f"[comfyui_music] step {value}/{max_value}")
 
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
-        custom_workflow = bool(inputs.get("workflow_json") or inputs.get("workflow_path"))
+        custom_workflow = bool(
+            inputs.get("workflow_json")
+            or inputs.get("workflow_path")
+            or inputs.get("workflow_key")
+        )
         if custom_workflow and not inputs.get("output_node"):
             return ToolResult(
                 success=False,
@@ -210,14 +245,22 @@ class ComfyUIMusic(BaseTool):
             return ToolResult(success=False, error=self._client.unavailable_reason())
 
         if not custom_workflow:
-            _, missing = self._client.check_models(_REQUIRED_MODELS)
+            default_key = default_workflow_key("music")
+            resolved = resolve_default_workflow("music")
+            required = list(_REQUIRED_MODELS)
+            if resolved:
+                key, _path, descriptor = resolved
+                models = descriptor.get("models")
+                if isinstance(models, list) and models:
+                    required = list(models)
+            _, missing = self._client.check_models(required)
             if missing:
                 return ToolResult(
                     success=False,
                     data=missing_models_payload(
                         missing,
-                        workflow_key="ace-step-1-t2a",
-                        workflow_name="ace-step-1-t2a.json",
+                        workflow_key=default_key,
+                        workflow_name=f"{default_key}.json",
                     ),
                     error=(
                         f"ComfyUI server is running but missing required models: "
@@ -237,22 +280,47 @@ class ComfyUIMusic(BaseTool):
                 workflow = self._load_custom_workflow(inputs)
                 output_node = str(inputs["output_node"])
             else:
-                workflow = ComfyUIClient.load_workflow(_WORKFLOWS / "ace-step-1-t2a.json")
-                workflow = ComfyUIClient.patch_workflow(workflow, {
-                    "2": {
-                        "tags": inputs["prompt"],
+                resolved = resolve_default_workflow("music")
+                if resolved is not None:
+                    _key, path, descriptor = resolved
+                    workflow = ComfyUIClient.load_workflow(path)
+                    values = {
+                        "prompt": inputs["prompt"],
                         "lyrics": inputs.get("lyrics", ""),
-                        "lyrics_strength": inputs.get("lyrics_strength", 0.99),
-                    },
-                    "4": {"seconds": inputs.get("duration_seconds", 120.0)},
-                    "8": {
-                        "seed": seed,
+                        "duration_seconds": inputs.get("duration_seconds", 120.0),
                         "steps": inputs.get("steps", 50),
                         "cfg": inputs.get("cfg", 5.0),
-                    },
-                    "10": {"filename_prefix": output_path.stem},
-                })
-                output_node = "10"
+                        "seed": seed,
+                        "filename_prefix": output_path.stem,
+                    }
+                    patches: dict[str, dict[str, Any]] = {}
+                    for spec in descriptor.get("patch", []):
+                        param = spec.get("param")
+                        node = str(spec.get("node"))
+                        node_input = spec.get("input")
+                        if not param or node_input is None or param not in values:
+                            continue
+                        patches.setdefault(node, {})[str(node_input)] = values[param]
+                    if patches:
+                        workflow = ComfyUIClient.patch_workflow(workflow, patches)
+                    output_node = str(descriptor.get("output_node") or "13")
+                else:
+                    workflow = ComfyUIClient.load_workflow(_WORKFLOWS / "ace-step-1-t2a.json")
+                    workflow = ComfyUIClient.patch_workflow(workflow, {
+                        "2": {
+                            "tags": inputs["prompt"],
+                            "lyrics": inputs.get("lyrics", ""),
+                            "lyrics_strength": inputs.get("lyrics_strength", 0.99),
+                        },
+                        "4": {"seconds": inputs.get("duration_seconds", 120.0)},
+                        "8": {
+                            "seed": seed,
+                            "steps": inputs.get("steps", 50),
+                            "cfg": inputs.get("cfg", 5.0),
+                        },
+                        "10": {"filename_prefix": output_path.stem},
+                    })
+                    output_node = "10"
 
             provenance = self._workflow_provenance(inputs, custom_workflow, output_node, workflow)
             paths = self._client.generate(

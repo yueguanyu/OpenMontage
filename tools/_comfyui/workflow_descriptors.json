@@ -1,0 +1,265 @@
+{
+  "_comment": "Per-workflow descriptors: which file to load, which node saves the output, and which node inputs receive the call's prompt / size / steps / seed. Add an entry here for a workflow in tools/_comfyui/workflows/ and it becomes selectable by key and can be made the default via COMFYUI_DEFAULT_<CAPABILITY>_WORKFLOW. 'param' is the tool input name; 'node' the workflow node id; 'input' that node's input name. Every top-level key here is a workflow key \u2014 the leading underscore keeps it out of the resolver.",
+  "flux2-txt2img": {
+    "file": "flux2-txt2img.json",
+    "output_node": "13",
+    "models": [
+      "flux2-dev-nvfp4.safetensors",
+      "mistral_3_small_flux2_fp4_mixed.safetensors",
+      "flux2-vae.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "4",
+        "input": "text"
+      },
+      {
+        "param": "guidance",
+        "node": "5",
+        "input": "guidance"
+      },
+      {
+        "param": "width",
+        "node": "6",
+        "input": "width"
+      },
+      {
+        "param": "height",
+        "node": "6",
+        "input": "height"
+      },
+      {
+        "param": "batch_size",
+        "node": "6",
+        "input": "batch_size"
+      },
+      {
+        "param": "seed",
+        "node": "7",
+        "input": "noise_seed"
+      },
+      {
+        "param": "steps",
+        "node": "10",
+        "input": "steps"
+      },
+      {
+        "param": "width",
+        "node": "10",
+        "input": "width"
+      },
+      {
+        "param": "height",
+        "node": "10",
+        "input": "height"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "13",
+        "input": "filename_prefix"
+      }
+    ]
+  },
+  "qwen-image-2.1-t2i": {
+    "file": "qwen-image-2.1-t2i.json",
+    "output_node": "900",
+    "models": [
+      "qwen_image_2.1_int8_convrot.safetensors",
+      "qwen3vl_8b_int8_convrot.safetensors",
+      "qwen_image_2.1_vae_bf16.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "452",
+        "input": "prompt"
+      },
+      {
+        "param": "width",
+        "node": "456",
+        "input": "width"
+      },
+      {
+        "param": "height",
+        "node": "456",
+        "input": "height"
+      },
+      {
+        "param": "steps",
+        "node": "458",
+        "input": "steps"
+      },
+      {
+        "param": "seed",
+        "node": "458",
+        "input": "seed"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "900",
+        "input": "filename_prefix"
+      }
+    ]
+  },
+  "wan22-t2v-4step": {
+    "file": "wan22-t2v-4step.json",
+    "output_node": "13",
+    "models": [
+      "wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+      "wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "4",
+        "input": "text"
+      },
+      {
+        "param": "width",
+        "node": "6",
+        "input": "width"
+      },
+      {
+        "param": "height",
+        "node": "6",
+        "input": "height"
+      },
+      {
+        "param": "seed",
+        "node": "7",
+        "input": "noise_seed"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "13",
+        "input": "filename_prefix"
+      }
+    ]
+  },
+  "ace-step-1-t2a": {
+    "file": "ace-step-1-t2a.json",
+    "output_node": "13",
+    "models": [
+      "ace_step_v1_3_5b.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "4",
+        "input": "text"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "13",
+        "input": "filename_prefix"
+      }
+    ]
+  },
+  "image_qwen_image_2_1_t2i_gguf": {
+    "file": "image_qwen_image_2_1_t2i_gguf.json",
+    "output_node": "461",
+    "models": [
+      "qwen-image-2.1-UC-Q8_0.gguf",
+      "qwen3vl_8b_bf16.safetensors",
+      "qwen_image_2.1_vae_bf16.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "452",
+        "input": "prompt"
+      },
+      {
+        "param": "seed",
+        "node": "458",
+        "input": "seed"
+      },
+      {
+        "param": "steps",
+        "node": "458",
+        "input": "steps"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "461",
+        "input": "filename_prefix"
+      }
+    ],
+    "notes": "Size is driven by the workflow's own ResolutionSelector (node 13), so the tool's width/height do not apply."
+  },
+  "minimax_music": {
+    "file": "minimax_music.json",
+    "output_node": "35",
+    "models": [
+      "minimax_music3_dit_fp16.safetensors",
+      "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "minimax_music3_dav.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "37:13",
+        "input": "caption"
+      },
+      {
+        "param": "lyrics",
+        "node": "37:13",
+        "input": "lyrics"
+      },
+      {
+        "param": "duration_seconds",
+        "node": "37:13",
+        "input": "max_duration"
+      },
+      {
+        "param": "seed",
+        "node": "37:38",
+        "input": "seed"
+      },
+      {
+        "param": "steps",
+        "node": "37:9",
+        "input": "steps"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "35",
+        "input": "filename_prefix"
+      }
+    ],
+    "notes": "cfg_scale and top_k keep the workflow's own tuned values (1.7 / 50) \u2014 the tool's cfg input is not injected."
+  },
+  "Veda_MiniMax_H3_T2VA": {
+    "file": "Veda_MiniMax_H3_T2VA.json",
+    "output_node": "92",
+    "models": [
+      "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "minimax_h3_video_vae_int8_convrot.safetensors",
+      "minimax_h3_audio_vae_fp32.safetensors",
+      "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+    ],
+    "patch": [
+      {
+        "param": "prompt",
+        "node": "140:131",
+        "input": "prompt"
+      },
+      {
+        "param": "seed",
+        "node": "140:129",
+        "input": "noise_seed"
+      },
+      {
+        "param": "filename_prefix",
+        "node": "92",
+        "input": "filename_prefix"
+      }
+    ],
+    "notes": "Length and step count come from the workflow's own Primitive nodes and switches; the tool's duration does not apply.",
+    "optional_models": [
+      "minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors"
+    ]
+  }
+}

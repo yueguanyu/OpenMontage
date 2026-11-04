@@ -56,6 +56,15 @@ class ComfyUIClient:
         self._capability_env_var = (
             f"COMFYUI_{capability.upper()}_SERVER_URL" if capability else None
         )
+        # Load .env before resolving the URL: the registry loads it when it
+        # discovers tools, but a directly-constructed client would otherwise
+        # miss COMFYUI_SERVER_URL and fall back to localhost.
+        try:
+            from tools.tool_registry import registry
+
+            registry._load_dotenv()
+        except Exception:
+            pass
         resolved = (
             server_url or self._capability_url() or os.environ.get("COMFYUI_SERVER_URL")
         )
@@ -63,6 +72,85 @@ class ComfyUIClient:
         # Scopes websocket execution events to this client (see wait_ws) and
         # is echoed back on /prompt so the server targets messages to us.
         self.client_id = str(uuid.uuid4())
+        # One session for every call, so the auth cookie acquired by _login()
+        # is carried on all subsequent requests (and the websocket handshake).
+        self._session = requests.Session()
+        self._authed = False
+
+    # ------------------------------------------------------------------
+    # Authentication
+    # ------------------------------------------------------------------
+    #
+    # A ComfyUI instance can be password-protected. Its login form POSTs the
+    # password to /login and the server replies with an AIOHTTP_SESSION
+    # cookie that every later request must carry. Both halves are opt-in:
+    # with no COMFYUI_PASSWORD (and no COMFYUI_SESSION_COOKIE) the client
+    # behaves exactly as before, talking to an open instance.
+
+    def _auth_configured(self) -> bool:
+        return bool(
+            os.environ.get("COMFYUI_PASSWORD")
+            or os.environ.get("COMFYUI_SESSION_COOKIE")
+        )
+
+    def _login(self) -> bool:
+        """Acquire the session cookie. Returns True when the client is authed."""
+        if self._authed:
+            return True
+
+        preset = os.environ.get("COMFYUI_SESSION_COOKIE")
+        if preset:
+            self._session.cookies.set("AIOHTTP_SESSION", preset)
+            self._authed = True
+            return True
+
+        password = os.environ.get("COMFYUI_PASSWORD")
+        if not password:
+            return False
+
+        try:
+            resp = self._session.post(
+                f"{self.server_url}/login",
+                data={"password": password, "guest_mode": ""},
+                allow_redirects=False,
+                timeout=20,
+            )
+        except Exception:
+            return False
+
+        has_cookie = any(c.name == "AIOHTTP_SESSION" for c in self._session.cookies)
+        if resp.status_code in (200, 302) and has_cookie:
+            self._authed = True
+            return True
+        return False
+
+    def _get(self, url: str, **kwargs: Any) -> requests.Response:
+        """GET with one-shot login: authenticate first, retry once on 401."""
+        self._login()
+        resp = self._session.get(url, **kwargs)
+        if resp.status_code == 401 and self._auth_configured():
+            self._authed = False
+            if self._login():
+                resp = self._session.get(url, **kwargs)
+        return resp
+
+    def _post(self, url: str, **kwargs: Any) -> requests.Response:
+        """POST with the same one-shot login handling as _get."""
+        self._login()
+        resp = self._session.post(url, **kwargs)
+        if resp.status_code == 401 and self._auth_configured():
+            self._authed = False
+            if self._login():
+                resp = self._session.post(url, **kwargs)
+        return resp
+
+    def _auth_cookie_header(self) -> str | None:
+        """Cookie header for the websocket handshake, if we are authed."""
+        self._login()
+        for cookie in self._session.cookies:
+            if cookie.name == "AIOHTTP_SESSION":
+                return f"AIOHTTP_SESSION={cookie.value}"
+        return None
 
     def _capability_url(self) -> str | None:
         if self._capability_env_var:
@@ -98,7 +186,7 @@ class ComfyUIClient:
     def is_available(self) -> bool:
         """Return True if the ComfyUI server is reachable."""
         try:
-            resp = requests.get(f"{self.server_url}/system_stats", timeout=5)
+            resp = self._get(f"{self.server_url}/system_stats", timeout=5)
             return resp.status_code == 200
         except Exception:
             return False
@@ -106,6 +194,21 @@ class ComfyUIClient:
     # ------------------------------------------------------------------
     # Model discovery
     # ------------------------------------------------------------------
+
+    def _full_object_info(self) -> dict:
+        """Fetch the whole /object_info payload once and cache it.
+
+        Some deployments (notably proxied remote instances) answer 502 on the
+        per-class route /object_info/{node_class} while serving the full dump
+        fine, so the full payload is the reliable fallback.
+        """
+        cached = getattr(self, "_object_info_cache", None)
+        if cached is None:
+            resp = self._get(f"{self.server_url}/object_info", timeout=60)
+            resp.raise_for_status()
+            cached = resp.json()
+            self._object_info_cache = cached
+        return cached
 
     def list_models(self) -> dict[str, list[str]]:
         """Query ComfyUI for available models, grouped by type.
@@ -123,14 +226,20 @@ class ComfyUIClient:
         node_to_key = {
             "CheckpointLoaderSimple": ("ckpt_name", "checkpoints"),
             "UNETLoader": ("unet_name", "diffusion_models"),
+            # GGUF loaders (ComfyUI-GGUF) expose the same field under a
+            # differently-cased class name — without these, a GGUF workflow
+            # reports its model as missing.
+            "UnetLoaderGGUF": ("unet_name", "diffusion_models"),
             "VAELoader": ("vae_name", "vae"),
             "CLIPLoader": ("clip_name", "clip"),
             "LoraLoaderModelOnly": ("lora_name", "loras"),
         }
         result: dict[str, list[str]] = {}
+        full: dict | None = None
         for node_class, (field, group) in node_to_key.items():
+            options = None
             try:
-                resp = requests.get(
+                resp = self._get(
                     f"{self.server_url}/object_info/{node_class}", timeout=10
                 )
                 resp.raise_for_status()
@@ -141,10 +250,25 @@ class ComfyUIClient:
                     .get("required", {})
                     .get(field, [[]])[0]
                 )
-                if isinstance(options, list):
-                    result[group] = options
             except Exception:
-                result[group] = []
+                options = None
+            if not isinstance(options, list):
+                # Per-class route unavailable — pull this class out of the full
+                # payload instead.
+                if full is None:
+                    try:
+                        full = self._full_object_info()
+                    except Exception:
+                        full = {}
+                options = (
+                    full.get(node_class, {})
+                    .get("input", {})
+                    .get("required", {})
+                    .get(field, [[]])[0]
+                )
+            result.setdefault(group, [])
+            if isinstance(options, list):
+                result[group].extend(options)
         return result
 
     def check_models(self, required: list[str]) -> tuple[list[str], list[str]]:
@@ -163,7 +287,7 @@ class ComfyUIClient:
     def has_node(self, node_class: str) -> bool:
         """Return whether the connected server exposes a node class."""
         try:
-            response = requests.get(
+            response = self._get(
                 f"{self.server_url}/object_info/{node_class}", timeout=10
             )
             response.raise_for_status()
@@ -177,7 +301,7 @@ class ComfyUIClient:
 
     def submit(self, workflow: dict) -> str:
         """Queue a workflow for execution.  Returns the ``prompt_id``."""
-        resp = requests.post(
+        resp = self._post(
             f"{self.server_url}/prompt",
             json={"prompt": workflow, "client_id": self.client_id},
             timeout=30,
@@ -223,7 +347,7 @@ class ComfyUIClient:
 
     def _history_entry(self, prompt_id: str) -> dict | None:
         """Return a completed history entry, or ``None`` while it is absent."""
-        resp = requests.get(f"{self.server_url}/history/{prompt_id}", timeout=10)
+        resp = self._get(f"{self.server_url}/history/{prompt_id}", timeout=10)
         resp.raise_for_status()
         entry = resp.json().get(prompt_id)
         if entry is None:
@@ -279,8 +403,14 @@ class ComfyUIClient:
         ws_url = self.server_url.replace("http://", "ws://", 1).replace(
             "https://", "wss://", 1
         )
+        ws_kwargs: dict[str, Any] = {"timeout": 10}
+        cookie_header = self._auth_cookie_header()
+        if cookie_header:
+            # A password-protected instance rejects the upgrade without the
+            # session cookie, same as the REST calls.
+            ws_kwargs["header"] = [f"Cookie: {cookie_header}"]
         conn = websocket.create_connection(
-            f"{ws_url}/ws?clientId={self.client_id}", timeout=10
+            f"{ws_url}/ws?clientId={self.client_id}", **ws_kwargs
         )
         try:
             conn.settimeout(interval)
@@ -376,7 +506,7 @@ class ComfyUIClient:
         folder_type: str = "output",
     ) -> Path:
         """Download an output artifact from the ComfyUI server."""
-        resp = requests.get(
+        resp = self._get(
             f"{self.server_url}/view",
             params={
                 "filename": filename,
@@ -396,7 +526,7 @@ class ComfyUIClient:
         Returns the server-side filename.
         """
         with open(local_path, "rb") as f:
-            resp = requests.post(
+            resp = self._post(
                 f"{self.server_url}/upload/image",
                 files={"image": (name, f, "image/png")},
                 timeout=30,
@@ -430,6 +560,15 @@ class ComfyUIClient:
         falls back to REST polling if ``websocket-client`` isn't installed or
         the connection can't be used. See :meth:`_wait`.
         """
+        if isinstance(workflow, dict) and isinstance(workflow.get("nodes"), list):
+            raise ComfyUIError(
+                "This workflow is in the ComfyUI UI format (it has a 'nodes' "
+                "list). The API needs the API format — a dict keyed by node id "
+                "with 'class_type' and 'inputs'. In the ComfyUI UI use "
+                "Workflow → Export (API) / 'Save (API Format)' and pass that "
+                "file, or save the workflow to the instance's workflow library "
+                "and pull it from /api/userdata."
+            )
         prompt_id = resume_prompt_id or self.submit(workflow)
         if resume_prompt_id:
             # A prompt resumed by a new client instance was submitted with the

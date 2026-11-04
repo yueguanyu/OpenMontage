@@ -1,0 +1,89 @@
+asset_generation:
+  consistency_anchors:
+  - cool cyan = information moving forward
+  - warm amber-to-red = blame moving backward
+  - one dark bench background
+  - tabular lining numerals
+  default_particle_color: ''
+  default_particles: ''
+  default_vignette: false
+  diagram_style: hairline vector diagram, semantic two-hue signal coding, tabular
+    numerals
+  image_negative_prompt: purple gradient, neon cyberpunk, brain clipart, circuit board
+    photo, robot hands, glow orbs, particle fields, emoji
+  image_prompt_prefix: ''
+  images_per_scene: 1
+  multi_image_per_scene: false
+  scene_type: custom
+audio:
+  ducking_threshold_db: -18
+  music_mood: minimal ambient, no vocals, no percussion hits
+  music_volume: 0.12
+  sfx_style: none
+  voice_style: measured, plain-spoken expert; unhurried; no excitement peaks
+  voice_variation_allowed: false
+chart_palette:
+- '#4CC9F0'
+- '#FF7A45'
+- '#F04438'
+- '#8A98B4'
+identity:
+  best_for: 'Mechanism explainers whose subject is a diagram: semantic two-hue signal
+    systems, live readouts, and one signature motion device.'
+  category: custom
+  mood: dark, instrument-like, measured
+  name: lab-instrument
+  pace: deliberate
+motion:
+  animation_style: Pulse travel and settle. Things move by travelling along a path,
+    not by sliding. Weight nudges are small rotations of 4-6 degrees that settle.
+    No springing headline text.
+  entrance: Headlines fade up 8px over 0.4s. Diagram elements fade in place.
+  exit: Hard cut on the beat where the narration names the next thing.
+  pacing_rules:
+    max_scene_hold_seconds: 12.0
+    min_scene_hold_seconds: 3.0
+    stat_card_hold_seconds: 4.0
+    text_card_hold_seconds: 3.0
+    transition_duration_seconds: 0.25
+  transitions:
+  - cut
+  - wipe
+quality_rules:
+- Every beat keeps a diagram or a readout as its primary subject - no beat is a text
+  slide
+- Cool means forward and warm means backward; the mapping never swaps and signal colour
+  is never decorative
+- The error pulse appears in exactly two beats and is never ambient texture
+- All animation is deterministic - no Math.random() or Date.now() per frame
+- Tabular numerals so counters do not jitter while animating
+- No third accent colour and no gradient fills anywhere
+typography:
+  body:
+    font: Inter
+    tracking: 0em
+    weight: 400
+  headings:
+    font: Space Grotesk
+    tracking: -0.02em
+    weight: 700
+  stat_card:
+    font: Space Grotesk
+    tracking: -0.01em
+    weight: 700
+visual_language:
+  color_palette:
+    accent:
+    - '#FF7A45'
+    - '#F04438'
+    background: '#070B16'
+    muted: '#8A98B4'
+    primary:
+    - '#4CC9F0'
+    - '#121A2B'
+    text: '#F2F5FA'
+  composition: 'Two-zone frame: diagram on the left two-thirds, fixed readout column
+    on the right third. The readout column never moves; only its values change. Text
+    never sits centred over the diagram.'
+  texture: Flat vector geometry on one dark bench. Hairline strokes, no gradients,
+    no glow, no texture overlays, no particles.

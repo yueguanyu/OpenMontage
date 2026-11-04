@@ -30,6 +30,27 @@ COMFYUI_SETUP_OFFER: dict[str, Any] = {
 
 
 BUNDLED_MODEL_STACKS: dict[str, list[dict[str, Any]]] = {
+    "qwen-image-2.1-t2i": [
+        {
+            "role": "diffusion_model",
+            "name": "qwen_image_2.1_int8_convrot.safetensors",
+            "quantization": "INT8 ConvRot",
+            "destination_hint": "ComfyUI/models/diffusion_models/",
+        },
+        {
+            "role": "text_encoder",
+            "name": "qwen3vl_8b_int8_convrot.safetensors",
+            "quantization": "INT8 ConvRot",
+            "destination_hint": "ComfyUI/models/text_encoders/",
+        },
+        {
+            "role": "vae",
+            "name": "qwen_image_2.1_vae_bf16.safetensors",
+            "quantization": "BF16",
+            "destination_hint": "ComfyUI/models/vae/",
+        },
+    ],
+
     "minimax-h3-local": [
         {
             "role": "diffusion_model",
