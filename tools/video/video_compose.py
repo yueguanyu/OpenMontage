@@ -1161,9 +1161,13 @@ class VideoCompose(BaseTool):
             try:
                 staging_dir.unlink()
             except (OSError, PermissionError):
-                # Some Windows junctions need rmdir
-                import subprocess as _sp
-                _sp.run(["cmd", "/c", "rmdir", str(staging_dir)], check=True)
+                import platform as _platform
+                if _platform.system() == "Windows":
+                    # Windows directory junctions need rmdir, not unlink
+                    import subprocess as _sp
+                    _sp.run(["cmd", "/c", "rmdir", str(staging_dir)], check=True)
+                else:
+                    staging_dir.rmdir()
 
         staging_dir.mkdir(parents=True, exist_ok=True)
 
