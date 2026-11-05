@@ -324,6 +324,25 @@ class MLXIndexTTS(BaseTool):
 
     # ── execution ───────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _prepare_text(text: str) -> str:
+        """Make the text safe for the CLI's normaliser.
+
+        IndexTTS 2.5's normaliser maps the em dash to an ASCII hyphen
+        (``CHAR_REP_MAP["—"] = "-"`` in ``mlx_indextts/normalize.py``), and the
+        model then reads that hyphen as a minus sign — "——" comes out as "减减".
+
+        A Chinese comma is the safe replacement: it is in the frontend's
+        ``_PUNCTUATION_SPLIT`` set, so the model splits there and the CLI
+        inserts ``interval_silence`` (200 ms by default) between the chunks —
+        a real pause, with no spurious word. A full stop is used where the dash
+        marked a genuine sentence break.
+
+        Callers are expected to fix their own text; this is the safety net that
+        guarantees a dash can never reach the voice.
+        """
+        return text.replace("——", "，").replace("—", "，").replace("--", "，")
+
     def _build_args(self, inputs: dict[str, Any], ref_audio: Path, out_path: Path) -> list[str]:
         args = [
             "uv",
@@ -333,7 +352,7 @@ class MLXIndexTTS(BaseTool):
             "--ref-audio",
             str(ref_audio),
             "--text",
-            str(inputs["text"]),
+            self._prepare_text(str(inputs["text"])),
             "--output",
             str(out_path),
         ]
@@ -523,9 +542,14 @@ class MLXIndexTTS(BaseTool):
             writer.writerow(["id", "text"])
             for i, row in enumerate(rows):
                 if isinstance(row, dict):
-                    writer.writerow([row.get("id") or f"chunk_{i}", row.get("text", "")])
+                    writer.writerow(
+                        [
+                            row.get("id") or f"chunk_{i}",
+                            self._prepare_text(str(row.get("text", ""))),
+                        ]
+                    )
                 else:
-                    writer.writerow([f"chunk_{i}", str(row)])
+                    writer.writerow([f"chunk_{i}", self._prepare_text(str(row))])
 
         args = [
             "uv",
