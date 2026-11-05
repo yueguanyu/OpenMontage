@@ -202,6 +202,26 @@ class MLXIndexTTS(BaseTool):
                 "type": "object",
                 "description": "Extra CLI flags, e.g. {\"cfg_rate\": 0.8}.",
             },
+            "batch_texts": {
+                "type": "array",
+                "description": (
+                    "Batch mode: [{id, text}, ...]. One model load, many outputs — "
+                    "an order of magnitude faster than one CLI call per line. "
+                    "Outputs land in batch_output_dir as <id>.wav."
+                ),
+                "items": {
+                    "type": "object",
+                    "required": ["text"],
+                    "properties": {
+                        "id": {"type": "string"},
+                        "text": {"type": "string"},
+                    },
+                },
+            },
+            "batch_output_dir": {
+                "type": "string",
+                "description": "Where batch outputs land. Defaults to <output_dir>/batch.",
+            },
             "timeout_seconds": {"type": "integer", "default": 900},
             "output_path": {"type": "string"},
         },
@@ -400,6 +420,8 @@ class MLXIndexTTS(BaseTool):
             )
 
         start = time.time()
+        if inputs.get("batch_texts"):
+            return self._generate_batch(inputs, start)
         out_path = Path(
             inputs.get("output_path")
             or f"assets/audio/mlx_indextts_{int(time.time())}.wav"
@@ -466,6 +488,132 @@ class MLXIndexTTS(BaseTool):
             cost_usd=0.0,
             duration_seconds=round(time.time() - start, 2),
             seed=inputs.get("seed"),
+            model=inputs.get("profile", "v25"),
+        )
+
+    def _generate_batch(self, inputs: dict[str, Any], start: float) -> ToolResult:
+        """Batch synthesis: one model load, many outputs.
+
+        The CLI's ``batch`` subcommand keeps the model resident and walks a CSV
+        of lines — the difference between ~18s per line and ~1s per line once
+        the model is loaded.
+        """
+        rows = inputs["batch_texts"]
+        if not isinstance(rows, list) or not rows:
+            return ToolResult(success=False, error="batch_texts must be a non-empty list.")
+
+        ref_audio = self._resolve_ref_audio(inputs)
+        if ref_audio is None or not Path(ref_audio).exists():
+            return ToolResult(
+                success=False,
+                error=f"Reference audio not found for voice {inputs.get('voice')!r}.",
+            )
+
+        out_dir = Path(
+            inputs.get("batch_output_dir")
+            or Path(inputs.get("output_path") or "assets/audio").parent / "batch"
+        ).expanduser()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        csv_path = out_dir / "batch_input.csv"
+
+        import csv as _csv
+
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
+            writer = _csv.writer(f)
+            writer.writerow(["id", "text"])
+            for i, row in enumerate(rows):
+                if isinstance(row, dict):
+                    writer.writerow([row.get("id") or f"chunk_{i}", row.get("text", "")])
+                else:
+                    writer.writerow([f"chunk_{i}", str(row)])
+
+        args = [
+            "uv",
+            "run",
+            "mlx-indextts",
+            "batch",
+            "--input",
+            str(csv_path),
+            "--profile",
+            str(inputs.get("profile") or "v25"),
+            "--language",
+            str(inputs.get("language") or "auto"),
+            "--max-tokens",
+            str(int(inputs.get("max_tokens") or DEFAULT_MAX_TOKENS)),
+            "--max-text-tokens",
+            str(int(inputs.get("max_text_tokens") or DEFAULT_MAX_TEXT_TOKENS)),
+            "--ref-audio",
+            str(ref_audio),
+            "--output-dir",
+            str(out_dir),
+            "--plain-names",
+        ]
+        if inputs.get("seed") is not None:
+            args.extend(["--seed", str(inputs["seed"])])
+
+        timeout = int(
+            inputs.get("timeout_seconds") or os.environ.get("MLX_INDEXTTS_TIMEOUT", 900)
+        )
+        try:
+            proc = subprocess.run(
+                args,
+                cwd=str(self.project_dir()),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return ToolResult(
+                success=False, error=f"mlx-indextts batch timed out after {timeout}s."
+            )
+        except FileNotFoundError as exc:
+            return ToolResult(success=False, error=f"uv not found: {exc}")
+
+        if proc.returncode != 0:
+            return ToolResult(
+                success=False,
+                error=(
+                    f"mlx-indextts batch failed (exit {proc.returncode}): "
+                    f"{(proc.stderr or proc.stdout or '').strip()[-800:]}"
+                ),
+            )
+
+        outputs: list[dict[str, Any]] = []
+        for i, row in enumerate(rows):
+            rid = (row.get("id") if isinstance(row, dict) else None) or f"chunk_{i}"
+            path = out_dir / f"{rid}.wav"
+            if not path.exists():
+                continue
+            outputs.append(
+                {
+                    "id": rid,
+                    "path": str(path),
+                    "duration": self._probe_duration(path),
+                    "text": row.get("text") if isinstance(row, dict) else str(row),
+                }
+            )
+        if not outputs:
+            return ToolResult(
+                success=False,
+                error=f"mlx-indextts batch produced no audio in {out_dir}.",
+            )
+
+        return ToolResult(
+            success=True,
+            data={
+                "provider": self.provider,
+                "mode": "batch",
+                "language": inputs.get("language", "auto"),
+                "profile": inputs.get("profile", "v25"),
+                "voice": inputs.get("voice") or Path(str(ref_audio)).stem,
+                "ref_audio": str(ref_audio),
+                "output_dir": str(out_dir),
+                "outputs": outputs,
+                "count": len(outputs),
+            },
+            artifacts=[o["path"] for o in outputs],
+            cost_usd=0.0,
+            duration_seconds=round(time.time() - start, 2),
             model=inputs.get("profile", "v25"),
         )
 
