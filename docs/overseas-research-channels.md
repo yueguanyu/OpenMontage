@@ -1,0 +1,213 @@
+# Overseas Research Channels
+
+This document inventories the overseas information channels and auxiliary tools available to the research/evidence layer. The purpose is twofold: (a) source material (facts, quotes, paper titles, trending topics) and (b) visual references (explainer-video footage, motion-style examples, stock clips) for produced videos. Every channel in the capture pipeline must bind four things into a single provenance record: the **source URL**, a **full-page screenshot**, the **downloaded media** (video/audio/frames), and the **transcript or extracted text**, all anchored to a UTC timestamp — otherwise the evidence is not traceable and cannot be cited in a rendered video.
+
+All endpoint statuses below were measured live through the local VPN proxy (`http://127.0.0.1:10077`, socks5 `127.0.0.1:12377`) on 2026-11-10, using curl 8.x with a desktop Chrome 131 User-Agent unless noted. Plain `curl` on this machine does **not** inherit the macOS system proxy — every request must pass `-x http://127.0.0.1:10077` explicitly.
+
+---
+
+## Channel Matrix
+
+| Channel | Content type | Access method | Anti-bot status (verified) | What it yields | Best used for |
+|---|---|---|---|---|---|
+| YouTube | Video + captions | API/HTML (oEmbed, channel RSS, yt-dlp) | Works — watch page `200`, oEmbed `200`, channel RSS `200` (15 entries) | Video file, thumbnail, auto-captions/subtitles, metadata | Primary explainer reference; topic research; transcript-backed claims |
+| YouTube Data API v3 | Metadata | REST | `403` without API key | Search/metadata/captions list | Only if a key is provisioned (not required — yt-dlp covers it) |
+| TikTok | Short video | HTML + oEmbed; yt-dlp | Tag page `200`, oEmbed `200`; yt-dlp download **works** (verified metadata for a real post) | Short video, thumbnail, description | Viral short-form visual references; trend spotting |
+| Twitter/X | Posts, threads, media | HTML (JS shell), CDP render, `cdn.syndication.twimg.com/tweet-result` | Profile page returns `200` but is a JS shell with no data; syndication endpoint `200` **with** `token` param, empty `{}` without it | Tweet text, author, counts, media URLs | Quote capture, news hooks, hot-take b-roll |
+| Facebook | Posts, pages, video | CDP render | Plain HTTP `400` (error page); CDP shows login wall | Public page content (only inside a logged-in session) | Occasional public-page capture — capture-only, not scraping |
+| Instagram | Reels, posts, stories | CDP render; yt-dlp needs cookies | Tag page `200` but is a login-wall shell; `/api/v1/tags/web_info/` → `302`; yt-dlp: *"Instagram sent an empty media response… use --cookies-from-browser"* | Reels/post media (logged-in session only) | Visual references only, from the user's logged-in browser |
+| Reddit | Discussion, media | RSS (`search.rss`, `r/<sub>/.rss`) | **JSON API `403`** (WAF block page); RSS works but **`429` on bursts** — needs ≥ 5 s spacing; `old.reddit.com/search.json` returns HTML, not JSON | Story links, titles, selftext, comment counts | Community sentiment, "what are people saying", source discovery |
+| Hacker News | Links + discussion | Algolia API, Firebase API, hnrss.org | All `200` — no auth | Story titles, URLs, comment trees, points | Tech/CS topic discovery, primary links to papers/tools |
+| Lobsters | Links + discussion | RSS (`lobste.rs/rss`) | RSS `200` (25 items); `lobste.rs/search.json` is behind an **Anubis "Making sure you're not a bot!"** interstitial; homepage renders fine via CDP | Story titles, tags, URLs | Niche dev/CS topics, second opinion to HN |
+| Stack Overflow | Q&A | Stack Exchange API 2.3 | `200` — no auth (300/day/IP quota) | Question body, accepted answer, scores | Definitional grounding for explainer claims |
+| Wikipedia | Encyclopedia text | MediaWiki `action=query` API, REST v1 | `200` (both) | Article text, summary, links, references | Factual grounding, definitional voiceover copy |
+| Wikimedia Commons | Images/media | MediaWiki API + `Special:FilePath` | `200`; note: raw `/thumb/...` URLs need **whitelisted widths** (non-standard sizes give `400 "Use thumbnail sizes listed on https://w.wiki/GHai"`) — use `Special:FilePath/File.jpg?width=320` instead | Licensed images, diagrams, public-domain media | Rights-safe illustrations, historical footage |
+| arXiv | Papers | `export.arxiv.org/api/query` | `200` (Atom feed), also `arxiv.org/abs/...` `200` | Titles, abstracts, authors, PDF URLs, categories | AI/CS/Physics paper claims, "as-of" dates |
+| GitHub | Code, repos | REST API v3 | Search repos/users `200` (rate-limited by IP); `search/code` `401` — **requires auth token** | Repo metadata, READMEs, release notes | Project references, open-source tool mentions |
+| Product Hunt | New products | RSS feed | `/feed` `200` (50 entries, Atom); `api.producthunt.com/v2/api/graphql` → `404` (needs token; v1 → `403`); site itself behind Cloudflare challenge | Product names, taglines, launch dates | "New tool of the week" segments |
+| Medium | Long-form articles | RSS (`medium.com/feed/tag/...`) | `200` (10 items, RSS 2.0 `<item>`) | Post titles, excerpts, canonical links | Opinion pieces, second-source quotes |
+| Substack | Newsletters | Per-publication `/feed` | `200` (verified `andrewchen.substack.com/feed`, `oneusefulthing.org/feed`); `substack.com/feed` generic → `404` | Full post text, titles, dates | Domain-expert commentary, quotable paragraphs |
+| Google News RSS | News index | `news.google.com/rss/search?q=...` | `200` (106 items) | Headlines, source, pubDate, Google News links | Trend discovery, story hooks, date anchoring |
+| Bing News RSS | News index | `www.bing.com/news/search?q=...&format=RSS` | `200` (11 items) | Headlines, source, URLs | Backup news index (different ranking to Google) |
+| Google Trends | Search interest | `trends.google.com/trending/rss?geo=US` (daily RSS) | RSS `200` (10 items); `/trends/explore` page → **`429`** even via CDP | Trending query terms, traffic volume | "What's hot right now" topic validation |
+| Pinterest | Visual boards | HTML (needs mobile UA) | `/resource/...` API → `403`; `/search/pins/?q=...` `200` **only with a mobile User-Agent**; CDP render returned an empty page | Pin thumbnails, board context | Mood/visual-direction references (weak signal) |
+| Twitch | Live video, clips | GQL (needs a public Client-ID header), Helix REST | GQL `200` **only with** `Client-ID: kimne78kx3ncx6brgo4mv6wki5h1ko` header; bare POST → `400 "Client-ID header is missing"`; Helix `401` without OAuth token | Stream VODs, clip metadata, titles | Live/gaming references (rare for explainers) |
+| Vimeo | Long-form video | oEmbed API, yt-dlp | oEmbed `200`; **yt-dlp: "The web client only works when logged-in"** — media download requires cookies | Metadata, thumbnail; media via cookies | High-quality stock/documentary references |
+| Dailymotion | Video | Public REST API `api.dailymotion.com` | `200` — no auth | Video metadata, thumbnail URLs, titles | Secondary video search, archival clips |
+| Bilibili (CN) | Video + danmaku | `api.bilibili.com` REST | `view` `200`, `ranking/v2` `200`, `popular` `200`, `suggest` `200`; **`search/type` → `412`** (wbi-signature anti-bot); site renders fine via CDP; yt-dlp works | Video metadata, cover art, view counts | CN-language visual references, motion-style study |
+| Douyin (CN) | Short video | `iesdouyin.com` hot-search API; web API blocked | `billboard/word/` → `200` (real `word_list` payload); web `search/item/` → `200` but body `status_msg:"blocked"`; site renders via CDP (search needs login) | Trending hashtag list; media via CDP | CN short-form trend monitoring |
+| Zhihu (CN) | Q&A / essays | `api.zhihu.com/v4/search_v3` | Search API `400` with `{"HitLabels":null}` (signature-gated); `/hot` HTML → `403`; renders via CDP but search results need login | Question titles, answer excerpts (via CDP) | CN-language explainer framing |
+| Weibo (CN) | Microblog | `m.weibo.cn/api/container`, `s.weibo.com/top/summary` | `m.weibo.cn` → **`432`** (connection dropped); `weibo.com/ajax/...` → `403`; hot-search HTML `200` but body is thin | Trending topic list (hot search), post text via CDP | CN news hooks, social sentiment |
+| HuggingFace Papers | AI papers | `huggingface.co/api/daily_papers` | `200` (full payload) | Paper titles, upvotes, HF/arXiv links, models/datasets APIs `200` | Daily AI-paper feed for explainer topics |
+| GDELT | Global news DB | `api.gdeltproject.org/api/v2/doc/doc` | `200` when paced; **`429` "Please limit requests to one every 5 seconds"** on bursts | Article URL/title/source/language, timeline-vol data | Worldwide coverage, cross-language story discovery |
+| Common Crawl | Bulk web archive | `index.commoncrawl.org/<ID>-index` | `collinfo.json` `200`; index query **flaky** — observed `200` once and repeated `504 Gateway Time-out` upstream | URL lists with WARC offsets | Not used for research lookups; archival URL provenance only |
+| Internet Archive | Media/books/pages | `advancedsearch.php`, `metadata/`, `wayback/available`, CDX | All `200` — no auth | Full metadata, file lists, Wayback snapshots | Rights-safe stock clips (Prelinger), URL provenance checks |
+| Semantic Scholar | Papers | `api.semanticscholar.org/graph/v1` | Paper-by-ID `200`; `paper/search` → **`429`** (heavily rate-limited without API key) | Title, year, abstract, citations, references | Citation-graph exploration around a topic |
+| Crossref | DOI metadata | `api.crossref.org/works` | `200` — no auth (be polite with `mailto=`) | DOI, title, journal, publication date | Formal citation of studies cited in narration |
+| OpenAlex | Papers | `api.openalex.org/works` | `200` — no auth (polite pool with `mailto=`) | Works, authors, institutions, open-access links | Broad literature queries, OA PDF discovery |
+| PubMed | Biomedical papers | NCBI E-utilities (`esearch.fcgi`) | `200` — no auth | PMID, title, journal, abstract | Health/medicine claims sourcing |
+| Feedly | RSS aggregator | `cloud.feedly.com/v3/search/feeds` | `200` **without** key (search endpoint); full API needs a token | Feed URLs, subscriber counts, metadata | Discover RSS feeds for a topic before subscribing |
+| Inoreader | RSS aggregator | REST API | `404` without auth — **API requires a key** | — | Only useful if a key is provisioned |
+| NewsAPI | News index | `newsapi.org/v2/...` | `000` — **unreachable from this network** (connection failed) | — | Treat as unsupported; needs key + working route |
+| Guardian API | News content | `content.guardianapis.com` | `401` without a key (open `test` key returns `401` on this route) | Article body, thumbnail | Only if a key is provisioned |
+| NYT API | News content | `api.nytimes.com/svc/...` | `401` without a key | Article metadata | Only if a key is provisioned |
+| Naver (KR) | Search, news | HTML `search.naver.com`; OpenAPI needs key | HTML search `200` (renders fully via CDP too); `openapi.naver.com/v1/search/news.json` → **`401`** without Client-ID/Secret | Korean headlines, results, snippets | Korean-language topic research |
+| Daum (KR) | Search, news | HTML `search.daum.net` | `200`; RSS endpoints (`news.daum.net/rss/...`) → `404` | Korean result page | Korean-language secondary search |
+| Yahoo! Japan News (JP) | News | RSS `news.yahoo.co.jp/rss/topics/top-picks.xml` | `200` (8 items, RSS 2.0, Japanese) | Japanese headlines + article links | Japanese-language news hooks |
+| NHK (JP) | News | RSS `www.nhk.or.jp/rss/news/cat0.xml` | `200` after a `301` redirect (needs `-L`), 7 items | Japanese headlines | Japanese-language topic discovery |
+| DuckDuckGo HTML | Web search | `html.duckduckgo.com/html/?q=...` (or `lite.duckduckgo.com/lite/?q=`) | `202` (challenge-wrapped HTML, still parseable ~14 KB) | Result titles, URLs, snippets | Generic web fallback when APIs don't cover a topic |
+| LinkedIn | Posts, articles | CDP render | Plain HTTP `403` — hard block, not viable | — | Treat as unsupported |
+| X syndication endpoint | Single tweet | `cdn.syndication.twimg.com/tweet-result?id=<id>&lang=en&token=a` | `200` with content when `token` is present | Tweet text + author + counts without login | Cheap tweet capture before falling back to CDP |
+
+---
+
+## Access Tiers
+
+### TIER A — programmatic, no key, reliable
+Use these as the primary data path. All verified `200` through the proxy on the run above.
+
+- **YouTube** — watch page, oEmbed, channel RSS, `yt-dlp` metadata + captions
+- **Wikipedia / Wikimedia Commons** — MediaWiki API, REST v1, `Special:FilePath`
+- **arXiv** — Atom API and `abs/` pages
+- **GitHub** — repo/user search and metadata (not `search/code`)
+- **Hacker News** — Algolia API, Firebase API, `hnrss.org`
+- **Stack Overflow** — Stack Exchange API 2.3
+- **Lobsters** — `lobste.rs/rss` (feed only; the JSON search endpoint is bot-walled)
+- **Crossref / OpenAlex / PubMed** — bibliographic APIs
+- **Google News RSS / Bing News RSS / Google Trends daily RSS**
+- **Internet Archive** — advancedsearch, metadata, Wayback availability, CDX
+- **DuckDuckGo HTML / Lite** — parseable HTML result pages
+- **Product Hunt** — `/feed` Atom
+- **Medium** — tag/author RSS
+- **Substack** — per-publication `/feed`
+- **Feedly** — `v3/search/feeds` (feed discovery without a key)
+- **Vimeo** — oEmbed (metadata; media download is TIER B/C)
+- **Dailymotion** — public REST API
+- **TikTok** — oEmbed; media via yt-dlp
+- **Bilibili** — `view`, `ranking/v2`, `popular`, `suggest` endpoints
+- **Douyin** — `iesdouyin.com` hot-search billboard API
+- **Naver / Daum (KR)** — HTML result pages
+- **Yahoo! Japan News / NHK (JP)** — RSS feeds
+- **HuggingFace** — `daily_papers`, models, datasets APIs
+- **X syndication tweet-result** — with a `token` query param
+
+### TIER B — programmatic but rate-limited or key-gated
+Works, but needs pacing or credentials. Use with explicit backoff.
+
+- **Reddit RSS** — `200` when spaced, hard `429` on bursts (≥ 5 s between requests)
+- **Semantic Scholar** — paper lookup `200`, search `429` without a key
+- **GDELT** — `200` paced, `429` when faster than 1 req/5 s
+- **Common Crawl** — `collinfo.json` `200`; index queries intermittently `504` upstream
+- **Google Trends** — `/trends/explore` page `429` even in a real browser
+- **YouTube Data API v3** — `403` without a key (not needed)
+- **Guardian / NYT / Naver OpenAPI / Pexels / Pixabay** — `401` / `400` without a key
+- **Twitch** — GQL `200` only with the public `Client-ID` header; Helix `401` without OAuth
+- **GitHub `search/code`** — `401` without a token
+- **Zhihu search API** — `400` with `{"HitLabels":null}` (signature-gated)
+- **Inoreader** — `404` without an API key
+- **Vimeo media** — yt-dlp requires logged-in cookies
+
+### TIER C — needs real Chrome via CDP rendering
+Plain HTTP returns a shell, a login wall, or a bot check. Drive a headed Chrome through CDP with the proxy enabled; use the user's already-logged-in profile where the platform requires an account.
+
+- **Reddit** HTML pages (JSON API is hard-blocked `403`)
+- **Twitter/X** profile and timeline pages
+- **Instagram** tag/profile/Reel pages (login wall without cookies)
+- **TikTok** video pages, hashtag pages (oEmbed covers metadata only)
+- **Bilibili** search results page (`search/type` API is `412`)
+- **Douyin** web search (API returns `status_msg:"blocked"`)
+- **Zhihu** `/hot` and search pages (`403` / signature-gated)
+- **Weibo** `m.weibo.cn` and hot-search page
+- **Pinterest** search page (desktop UA gets `403`; render is empty)
+- **Product Hunt** HTML (Cloudflare challenge in a fresh profile)
+- **Lobsters** `search.json` (Anubis bot wall)
+- **Facebook** public pages — capture-only inside the user's logged-in session
+- **LinkedIn** feed — login wall
+
+### TIER D — hard / paid / limited → treat as unsupported
+Do not build on these; document the failure and fall back to another channel.
+
+- **LinkedIn** plain HTTP (`403`), no workable public API
+- **Nitter / xcancel mirrors** — `nitter.net` connection reset; `xcancel.com` → `451`
+- **Invidious / Piped public instances** — all tested instances unreachable (`000`) or returning non-JSON garbage
+- **Jina Reader (`r.jina.ai`)** — **unreachable from this network**: local DNS returns a Facebook-range IP for the host (DNS poisoning), and the CONNECT tunnel through the proxy is reset during the TLS handshake (`exit 35`), also via socks5; DoH gives the real Cloudflare IPs but the proxy still kills the connection. Confirmed dead in plain curl, socks5, and CDP Chrome (`ERR_CONNECTION_RESET`). Do not rely on it — use direct page fetch + own text extraction instead.
+- **Openverse API** — connection fails (`000`), unverified
+- **StackPrinter** — connection fails (`000`), unverified
+- **NewsAPI** — unreachable from this network (`000`); also paid
+- **Instagram / Facebook Graph APIs** — require app review + tokens; not viable
+- **Weibo open APIs** — `m.weibo.cn` `432`, `weibo.com/ajax` `403`
+
+---
+
+## Anti-Bot Reality Check
+
+Measured through the proxy with a desktop Chrome 131 User-Agent:
+
+| Site | Plain HTTP status (observed) | Body evidence | Recommended bypass |
+|---|---|---|---|
+| `reddit.com/r/*/top.json` | **403** | ~190 KB WAF block page (HTML, not JSON) | Real Chrome via CDP, **or** `https://www.reddit.com/search.rss` / `r/<sub>/.rss` (200, but 429 if hammered) |
+| `old.reddit.com/search.json` | 200 | Body is HTML ("Welcome to Reddit"), not JSON | Use `.rss` endpoints or CDP |
+| `x.com/<profile>` | 200 | JS-only shell, no post data in HTML | `cdn.syndication.twimg.com/tweet-result?id=…&token=a` for single tweets; otherwise CDP render |
+| `facebook.com` | **400** | Facebook error page | CDP render inside the user's logged-in session (capture-only) |
+| `instagram.com/api/v1/...` | 302 / 200 (HTML) | Login-wall HTML, not JSON | CDP render + logged-in cookies; `yt-dlp --cookies-from-browser chrome` |
+| `lobste.rs/search.json` | 200 | Anubis "Making sure you're not a bot!" HTML | Use `lobste.rs/rss`, or render the page via CDP |
+| `api.bilibili.com/.../search/type` | **412** | Anti-bot HTML page | Use `view` / `ranking/v2` / `popular` endpoints, or CDP |
+| `www.douyin.com/aweme/v1/web/search/item` | 200 | JSON body `status_code:0, status_msg:"blocked"` | CDP render; hot-search billboard API still works |
+| `www.zhihu.com/api/v4/search_v3` | **400** | `{"HitLabels":null}` | CDP render (search results require login) |
+| `m.weibo.cn/api/container` | **432** | Connection dropped, 0 bytes | CDP render |
+| `weibo.com/ajax/...` | **403** | JSON error | CDP render |
+| `www.pinterest.com/resource/...` | **403** | Empty 50-byte response | Use a mobile User-Agent on the HTML page (`200`), or skip |
+| `www.linkedin.com/feed/` | **403** | LinkedIn block page | Treat as unsupported |
+| `trends.google.com/trends/explore` | **429** | Google error page | Use the daily RSS feed instead |
+| `api.semanticscholar.org/graph/v1/paper/search` | **429** | Rate-limit JSON | Slow down or provision a key; paper-by-ID still `200` |
+| `api.gdeltproject.org/api/v2/doc/doc` | **429** (on bursts) | "Please limit requests to one every 5 seconds" | Sleep ≥ 5 s between calls |
+| `newsapi.org` | **000** | Connection failed | Treat as unreachable |
+| `r.jina.ai` | **000** (exit 35, TLS reset) | DNS returns a Facebook-range IP; CONNECT succeeds but TLS is reset | Unusable from this network — extract text locally instead |
+
+CDP verification: a **headed** Chrome (157) launched with `--remote-debugging-port=9223 --proxy-server=http://127.0.0.1:10077 --disable-blink-features=AutomationControlled` and a fresh profile successfully rendered real content for **YouTube**, **X/OpenAI profile** (full post text), **Bilibili** (video page + danmaku), **Douyin** (page shell + login wall for search), **Zhihu** (page, search empty without login), **Instagram** (login wall), **Lobsters**, **Naver**, **Product Hunt** (Cloudflare challenge), and **TikTok** (tag feed with real captions). A **headless** `--headless=new` profile rendered YouTube but hit Reddit's "Prove your humanity" challenge and X's `403`. Reddit therefore needs the user's **already-logged-in** Chrome profile, not a fresh automation profile.
+
+Implementation note: Python `websockets`/`requests` on this machine auto-pick the macOS **system** proxy for localhost too, and CDP websocket connects then fail with `ImportError: connecting through a SOCKS proxy requires python-socks`. Set `no_proxy=127.0.0.1,localhost` (and `NO_PROXY`) in the environment of any script that talks to a local CDP endpoint.
+
+---
+
+## Auxiliary Tooling
+
+| Tool | What it does | Concrete form |
+|---|---|---|
+| **yt-dlp** (2026.10.26, `/Users/mac/miniconda3/bin/yt-dlp`) | Multi-platform video, audio, thumbnail and subtitle download (1000+ sites) | `yt-dlp --proxy http://127.0.0.1:10077 -f "bv*[height<=720]+ba/b" --write-subs --sub-langs "en.*" --write-thumbnail -o "%(id)s.%(ext)s" "<url>"` — verified working for YouTube metadata, YouTube subs+thumbnail, TikTok metadata, Bilibili metadata, `ytsearch3:<query>` flat-playlist listing. Fails for Vimeo ("web client only works when logged-in") and Instagram (needs cookies) without cookies. |
+| **Chrome DevTools Protocol driver** | Render anti-bot pages in a real browser, take full-page screenshots, extract DOM text | Launch: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9223 --user-data-dir=<profile> --proxy-server="http://127.0.0.1:10077" --disable-blink-features=AutomationControlled <url>` → drive via `http://127.0.0.1:9223/json/list` + websocket (`Page.navigate`, `Page.captureScreenshot` with `captureBeyondViewport:true`, `Runtime.evaluate` for `document.body.innerText`). Verified: renders X, Bilibili, Douyin, Zhihu, Lobsters, Naver, TikTok, YouTube. |
+| **ffmpeg** (9.0.2, `/opt/homebrew/bin/ffmpeg`) | Frame extraction, audio stripping, clip slicing for visual references | `ffmpeg -i in.mp4 -vf "fps=1/3,scale=640:-1" frames/f%04d.jpg` ; `ffmpeg -i in.mp4 -vn -ac 1 -ar 16000 out.wav` |
+| **Wikipedia / Wikimedia API** | Article text, summaries, licensed images | `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=<q>&format=json` ; `https://en.wikipedia.org/api/rest_v1/page/summary/<Title>` ; `https://commons.wikimedia.org/wiki/Special:FilePath/<File.jpg>?width=320` |
+| **arXiv API** | Paper metadata and abstracts | `https://export.arxiv.org/api/query?search_query=cat:cs.CV&sortBy=submittedDate&sortOrder=descending&max_results=10` |
+| **GitHub API** | Repo metadata, READMEs, releases | `https://api.github.com/search/repositories?q=<q>&per_page=5` ; `https://api.github.com/repos/<owner>/<repo>` |
+| **OpenAlex / Crossref / PubMed / Semantic Scholar** | Peer-reviewed sourcing | `https://api.openalex.org/works?search=<q>&per-page=5` ; `https://api.crossref.org/works?query=<q>&rows=5&mailto=<you@domain>` ; `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=<q>&retmode=json` ; `https://api.semanticscholar.org/graph/v1/paper/<ID>?fields=title,abstract` |
+| **Hacker News Algolia API** | Full-text search over HN stories/comments | `https://hn.algolia.com/api/v1/search?query=<q>&hitsPerPage=20` (plus `https://hacker-news.firebaseio.com/v0/item/<id>.json` for the item tree) |
+| **DuckDuckGo HTML parser** | Keyless web search fallback | `https://html.duckduckgo.com/html/?q=<q>` (parse `.result__a`, `.result__snippet`) — returns `202`, body is still the result list |
+| **Google News / Bing News RSS** | News headlines for hooks | `https://news.google.com/rss/search?q=<q>&hl=en-US&gl=US&ceid=US:en` ; `https://www.bing.com/news/search?q=<q>&format=RSS` |
+| **GDELT DOC 2.0 API** | Global news coverage, cross-language | `https://api.gdeltproject.org/api/v2/doc/doc?query=<q>&mode=artlist&maxrecords=25&format=json&timespan=3months` (≥ 5 s between calls) |
+| **Common Crawl index** | Bulk URL provenance | `https://index.commoncrawl.org/collinfo.json` for the crawl list; query `https://index.commoncrawl.org/<ID>-index?url=<domain>&output=json` (flaky `504` upstream — retry) |
+| **Internet Archive** | Rights-safe stock clips and page provenance | `https://archive.org/advancedsearch.php?q=<q>&fl[]=identifier&rows=20&output=json` ; `https://archive.org/metadata/<id>` ; `https://archive.org/wayback/available?url=<url>` |
+| **youtube-transcript-api** | YouTube captions without downloading the video | `YouTubeTranscriptApi().fetch("<video_id>", languages=["en"]).snippets` — **not currently installed** in the miniconda env (`ModuleNotFoundError: youtube_transcript_api`); it is a declared dependency of the project's `tools/analysis/transcript_fetcher.py` and must be `pip install`-ed before that tool runs. |
+| **Project tools** (in-repo) | Reference-video analysis pipeline | `tools/analysis/video_downloader.py` (yt-dlp wrapper), `tools/analysis/transcript_fetcher.py` (captions), `tools/analysis/transcriber.py` (faster-whisper ASR for caption-less media), `tools/analysis/frame_sampler.py` + `tools/analysis/scene_detect.py` (keyframes), `tools/analysis/video_analyzer.py` (orchestrates all of the above) |
+| **faster-whisper** | Local ASR for media without captions | Already importable in the miniconda env; `openai-whisper` is **not** installed. Use via `tools/analysis/transcriber.py`. |
+| **Stock / B-roll sourcing** | Rights-safe clip sourcing | **Pexels** — `https://api.pexels.com/v1/search?query=<q>` returns `401` without an API key; **Pixabay** — `https://pixabay.com/api/?key=<KEY>&q=<q>` returns `400` without a valid key (both usable only once a key is provisioned); **Internet Archive / Wikimedia Commons** — `200` without any key and carry explicit licensing metadata, so prefer them for rights-safe sourcing today. |
+
+---
+
+## Recommended Capture Strategy
+
+1. **Try the cheapest programmatic endpoint first.** For each target channel pick the TIER A route from the matrix (API/RSS/oEmbed) and issue a plain request through `http://127.0.0.1:10077`. Record the HTTP status in the provenance record even on success, so downstream steps can tell "API path" from "rendered path".
+
+2. **Fall back to rendered Chrome via CDP for the same URL.** If the programmatic route returns a shell, a login wall, or a bot check (`403`/`412`/`432`/`429`), drive a headed Chrome with `--remote-debugging-port` + `--proxy-server="http://127.0.0.1:10077"` against the same URL. Never switch to a fresh automation profile for login-walled platforms — reuse the user's existing logged-in profile (Reddit, X, Instagram, Facebook).
+
+3. **Capture a full-page screenshot plus extracted text from the rendered page.** Use `Page.captureScreenshot` with `captureBeyondViewport: true` for the PNG, and `Runtime.evaluate("document.body.innerText")` for the text layer. Write both next to each other with a shared slug.
+
+4. **For video channels, download media + thumbnail + subtitles together.** Use `yt-dlp` with `--write-subs --write-thumbnail` in one invocation so the media, its cover frame and its transcript all share the same capture timestamp. Where captions are missing, run the downloaded audio through `tools/analysis/transcriber.py` (faster-whisper) to produce the transcript half of the evidence bundle.
+
+5. **Write a provenance record binding everything.** One JSON record per capture: `url`, `canonical_url` (post-redirect), `channel`, `access_path` (`api` | `rss` | `html` | `cdp`), `http_status`, `screenshot_path`, `media_paths[]`, `transcript_path`, `extracted_text_path`, `captured_at_utc`. All five evidence parts must reference the same `captured_at_utc` — a screenshot without the matching media or transcript is not citable.
+
+6. **Rate-limit and dedupe by canonical URL.** Enforce per-channel minimum spacing (Reddit ≥ 5 s, GDELT ≥ 5 s, Semantic Scholar ≥ 2 s) and back off on `429`. Before fetching, resolve redirects to a canonical URL and skip if that URL is already in the evidence index — Reddit, X and Bilibili all hand out multiple URL forms for one resource.
+
+7. **Treat login-walled platforms as capture-only through the user's browser.** X, Facebook, Instagram, Reddit (fresh-profile challenge), LinkedIn and Zhihu search are not scraping targets. Drive them through the user's already-logged-in Chrome via CDP, capture what the session sees, and never attempt credential or token collection. If a capture fails because the session is logged out, record the failure and move on rather than retrying.
+
+8. **Anchor every claim to its tier.** When a produced video cites a fact, the narration script should record whether the underlying source came from a TIER A endpoint (direct API evidence) or a TIER C render (screenshot-backed). Tier A sources can be re-fetched on demand; Tier C captures should be treated as immutable snapshots.
