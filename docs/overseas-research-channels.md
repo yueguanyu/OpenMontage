@@ -244,6 +244,8 @@ yt-dlp --proxy http://127.0.0.1:10077 \
 
 Verified end-to-end on 2026-11-11: a cookie written through CDP `Network.setCookie` was **decrypted and exported** by yt-dlp (`token_v2`, 1,345 chars, real value) and the probe cookie round-tripped intact. Two gotchas: Chrome flushes the cookie DB to disk **lazily** — a cookie set via CDP is absent from `--cookies-from-browser` until the next flush, so re-export if the first attempt misses it; and `Network.getAllCookies` returns **decrypted values**, so treat the CDP response as credential material and never write it to a repo, log, or summary.
 
+> **`token_v2` is Reddit's web session token, and Reddit issues it to anonymous visitors too** — its presence in a cookie list is **not** evidence of a logged-in session. Read the page's top-right corner instead: an account name means logged in, `注册`/`登录` means anonymous. Measured 2026-11-11: the page showed `注册`/`登录` while the cookie jar still held a 1,241-char `token_v2` plus `loid` and `session_tracker`.
+
 **Standing rule:** credentials never enter the repository, the docs, the logs, or any summary. A capture records *that* a logged-in session was used (`access_path: cdp-authed`), not the session itself.
 
 ---
@@ -288,6 +290,10 @@ agent-browser --cdp 9225 screenshot out.png     # screenshot the active tab
 Verified on 2026-11-11 against the 9225 instance: `tab list` enumerated t1/t2, `tab new` opened Wikipedia **inside the same instance**, `tab t1` → `tab t2` switched correctly, and both tabs screenshotted to 584 KB / 343 KB of real imagery. The distinct-instance count stayed at 1 throughout.
 
 ### Human verification ("Prove your humanity", reCAPTCHA, login walls)
+
+**The challenge really was served (evidence kept from 2026-11-11):** Reddit's challenge is reCAPTCHA — the CDP tab list showed two `www.google.com/recaptcha/api2/anchor` and `.../bframe` iframes, and the instance's cookie jar held `www.google.com` `_GRECAPTCHA` (89 chars) and `www.reddit.com` `g_state` (140 chars). Those cookies are **proof the challenge was issued** — and equally proof that it was **cleared in an anonymous state**: the page's top-right corner read `注册`/`登录` throughout, never an account name.
+
+> Use the cookie jar (`_GRECAPTCHA` / `g_state`) to answer "was I challenged?" and the page's top-right corner to answer "am I logged in?". Neither substitutes for the other.
 
 `~/scripts/hermes-visual` drives Hermes with the local vision model (provider `llamacpp3080`, model `Holo4-35B-A3B.i1-IQ3_XS.gguf`) to **look at the screen and click** the challenge control. The model does visual judgement and page interaction; `agent-browser` owns single-instance tab control.
 
@@ -347,7 +353,7 @@ Yes, with conditions:
 |---|---|---|
 | A dedicated instance launched with `--remote-debugging-port` | ✅ Yes | Verified: `agent-browser --cdp 9225` runs `tab new` / `tab` / `screenshot`, instance count stays 1 |
 | The user's everyday Chrome (already running, no debug port) | ❌ No | Its launch args carry no `--remote-debugging-port`, so there is no CDP endpoint; Chrome 136+ also forbids enabling remote debugging on the default profile |
-| `agent-browser --profile Default` to reuse the everyday profile | ⚠️ Unreliable | Observed `Resource temporarily unavailable (os error 35)` / `EOF while parsing`; cookies read in that mode may come from agent-browser's own restore cache (`~/.agent-browser/sessions/*.json`), **not** the everyday profile's live login state — do not read them as proof of a logged-in session |
+| `agent-browser --profile Default` to reuse the everyday profile | ⚠️ Unreliable | Observed `Resource temporarily unavailable (os error 35)` / `EOF while parsing`; cookies read in that mode come from agent-browser's own restore cache (`~/.agent-browser/sessions/*.json`, holding `cookies` + `origins`), **not** the everyday profile's live login state — do not read them as proof of a logged-in session |
 
 **Bottom line:** when a login state is required, start a **dedicated profile instance** (debug port + proxy) and have the user sign in once in that window. Reusing the everyday Chrome is only possible if the user restarts it with `--remote-debugging-port` themselves.
 
