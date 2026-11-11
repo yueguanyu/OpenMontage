@@ -13,10 +13,10 @@ All endpoint statuses below were measured live through the local VPN proxy (`htt
 | YouTube | Video + captions | API/HTML (oEmbed, channel RSS, yt-dlp) | Works — watch page `200`, oEmbed `200`, channel RSS `200` (15 entries) | Video file, thumbnail, auto-captions/subtitles, metadata | Primary explainer reference; topic research; transcript-backed claims |
 | YouTube Data API v3 | Metadata | REST | `403` without API key | Search/metadata/captions list | Only if a key is provisioned (not required — yt-dlp covers it) |
 | TikTok | Short video | HTML + oEmbed; yt-dlp | Tag page `200`, oEmbed `200`; yt-dlp download **works** (verified metadata for a real post) | Short video, thumbnail, description | Viral short-form visual references; trend spotting |
-| Twitter/X | Posts, threads, media | HTML (JS shell), CDP render, `cdn.syndication.twimg.com/tweet-result` | Profile page returns `200` but is a JS shell with no data; syndication endpoint `200` **with** `token` param, empty `{}` without it | Tweet text, author, counts, media URLs | Quote capture, news hooks, hot-take b-roll |
+| Twitter/X | Posts, threads, media | HTML (JS shell), CDP render, `cdn.syndication.twimg.com/tweet-result`, **`api.fxtwitter.com` / `api.vxtwitter.com`** | Profile page returns `200` but is a JS shell with no data; syndication endpoint `200` **with** `token` param, empty `{}` without it; **fxtwitter/vxtwitter mirror `200` keyless** with the full tweet object | Tweet text, author, counts, media URLs | Quote capture, news hooks, hot-take b-roll |
 | Facebook | Posts, pages, video | CDP render | Plain HTTP `400` (error page); CDP shows login wall | Public page content (only inside a logged-in session) | Occasional public-page capture — capture-only, not scraping |
 | Instagram | Reels, posts, stories | CDP render; yt-dlp needs cookies | Tag page `200` but is a login-wall shell; `/api/v1/tags/web_info/` → `302`; yt-dlp: *"Instagram sent an empty media response… use --cookies-from-browser"* | Reels/post media (logged-in session only) | Visual references only, from the user's logged-in browser |
-| Reddit | Discussion, media | RSS (`search.rss`, `r/<sub>/.rss`) | **JSON API `403`** (WAF block page); RSS works but **`429` on bursts** — needs ≥ 5 s spacing; `old.reddit.com/search.json` returns HTML, not JSON | Story links, titles, selftext, comment counts | Community sentiment, "what are people saying", source discovery |
+| Reddit | Discussion, media | RSS (`search.rss`, `r/<sub>/.rss`); CDP-rendered HTML | **JSON API `403`** (WAF block page, even inside a browser session); RSS works but **`429` on bursts** — needs ≥ 5 s spacing; `old.reddit.com/search.json` returns HTML, not JSON; **listing + comment threads render anonymously** (100 comments / 55 K chars / depth 0–4 verified) but **search hits the captcha** | Story links, titles, selftext, comment counts (RSS); full comment trees + bodies (rendered HTML) | Community sentiment, "what are people saying", source discovery |
 | Hacker News | Links + discussion | Algolia API, Firebase API, hnrss.org | All `200` — no auth | Story titles, URLs, comment trees, points | Tech/CS topic discovery, primary links to papers/tools |
 | Lobsters | Links + discussion | RSS (`lobste.rs/rss`) | RSS `200` (25 items); `lobste.rs/search.json` is behind an **Anubis "Making sure you're not a bot!"** interstitial; homepage renders fine via CDP | Story titles, tags, URLs | Niche dev/CS topics, second opinion to HN |
 | Stack Overflow | Q&A | Stack Exchange API 2.3 | `200` — no auth (300/day/IP quota) | Question body, accepted answer, scores | Definitional grounding for explainer claims |
@@ -58,6 +58,7 @@ All endpoint statuses below were measured live through the local VPN proxy (`htt
 | DuckDuckGo HTML | Web search | `html.duckduckgo.com/html/?q=...` (or `lite.duckduckgo.com/lite/?q=`) | `202` (challenge-wrapped HTML, still parseable ~14 KB) | Result titles, URLs, snippets | Generic web fallback when APIs don't cover a topic |
 | LinkedIn | Posts, articles | CDP render | Plain HTTP `403` — hard block, not viable | — | Treat as unsupported |
 | X syndication endpoint | Single tweet | `cdn.syndication.twimg.com/tweet-result?id=<id>&lang=en&token=a` | `200` with content when `token` is present | Tweet text + author + counts without login | Cheap tweet capture before falling back to CDP |
+| **X mirrors (fxtwitter / vxtwitter)** | Single tweet, keyless | `https://api.fxtwitter.com/<user>/status/<id>` ; `https://api.vxtwitter.com/<user>/status/<id>` | **`200` keyless, no token, no login** (verified 2026-11-11) | Richest anonymous tweet object: `text`, `raw_text`, `author`, `created_at`, `likes`, `replies`, `retweets`, `views`, `bookmarks`, `quotes`, `media` (direct `pbs.twimg.com` URLs), `community_note`, `lang` | **Preferred over the syndication endpoint** — same data plus engagement counts and media, no token needed |
 
 ---
 
@@ -164,7 +165,11 @@ Measured through the proxy with a desktop Chrome 131 User-Agent:
 | `newsapi.org` | **000** | Connection failed | Treat as unreachable |
 | `r.jina.ai` | **000** (exit 35, TLS reset) | DNS returns a Facebook-range IP; CONNECT succeeds but TLS is reset | Unusable from this network — extract text locally instead |
 
-CDP verification: a **headed** Chrome (157) launched with `--remote-debugging-port=9223 --proxy-server=http://127.0.0.1:10077 --disable-blink-features=AutomationControlled` and a fresh profile successfully rendered real content for **YouTube**, **X/OpenAI profile** (full post text), **Bilibili** (video page + danmaku), **Douyin** (page shell + login wall for search), **Zhihu** (page, search empty without login), **Instagram** (login wall), **Lobsters**, **Naver**, **Product Hunt** (Cloudflare challenge), and **TikTok** (tag feed with real captions). A **headless** `--headless=new` profile rendered YouTube but hit Reddit's "Prove your humanity" challenge and X's `403`. Reddit therefore needs the user's **already-logged-in** Chrome profile, not a fresh automation profile.
+CDP verification: a **headed** Chrome (157) launched with `--remote-debugging-port=9223 --proxy-server=http://127.0.0.1:10077 --disable-blink-features=AutomationControlled` and a fresh profile successfully rendered real content for **YouTube**, **X/OpenAI profile** (full post text), **Bilibili** (video page + danmaku), **Douyin** (page shell + login wall for search), **Zhihu** (page, search empty without login), **Instagram** (login wall), **Lobsters**, **Naver**, **Product Hunt** (Cloudflare challenge), and **TikTok** (tag feed with real captions). A **headless** `--headless=new` profile rendered YouTube but hit Reddit's "Prove your humanity" challenge and X's `403`.
+
+**Correction (2026-11-11, re-measured):** Reddit does **not** require the user's logged-in profile. A headed Chrome with a **fresh, anonymous** profile rendered `/r/technology` listings (real headlines) and a post permalink with **100 comment nodes, 55,145 characters of comment text, nesting depth 0–4** — all anonymous. The "Prove your humanity" challenge clears itself in a headed browser after the interstitial resolves; only the *headless* profile stays stuck on it. What still fails anonymously on Reddit: the JSON API (`403` even from inside the browser session, WAF page ~190 KB) and **search** (`/search/?q=…` re-renders the captcha — `results: 0` with the challenge visible). So Reddit splits cleanly: *listing + comment threads = anonymous; search + structured JSON = logged-in*.
+
+**Reddit RSS field audit:** `r/<sub>/.rss` returns 25 entries with `title`, `link`, `author`, `published`, `updated`, `content` (≈ 1,553 chars of body) — but **no score, no vote count, no comment-body text**. The rendered HTML path is strictly richer than RSS on every axis except reproducibility.
 
 Implementation note: Python `websockets`/`requests` on this machine auto-pick the macOS **system** proxy for localhost too, and CDP websocket connects then fail with `ImportError: connecting through a SOCKS proxy requires python-socks`. Set `no_proxy=127.0.0.1,localhost` (and `NO_PROXY`) in the environment of any script that talks to a local CDP endpoint.
 
@@ -194,11 +199,60 @@ Implementation note: Python `websockets`/`requests` on this machine auto-pick th
 
 ---
 
+## Does Logging In Actually Buy More?
+
+Measured on 2026-11-11, anonymous vs authenticated, on the same URLs and the same network. The answer is **no — not for most channels**. Login is a narrow tool, not a general unlock.
+
+### What a login genuinely adds
+
+| Channel | Anonymous ceiling | What login adds | Is it worth a credential? |
+|---|---|---|---|
+| **Reddit** | Listing + comment trees render anonymously (100 comments / 55 K chars / depth 0–4). RSS `200` with 25 entries. JSON API `403` **even inside the browser**. | **Search** (`/search/?q=` re-renders the captcha anonymously, `results: 0`) and the **JSON API** — structured fields, no WAF, no 5 s pacing limit | **Yes, for search only.** Listing/comments need no account |
+| **X / Twitter** | `fxtwitter`/`vxtwitter` mirrors return the **full tweet object keyless** — text, `raw_text`, author, `created_at`, `likes`, `replies`, `retweets`, `views`, `media` (direct `pbs.twimg.com` URLs), `community_note` | Profile timelines, search, and **reply trees** (mirrors give a single tweet only) | **Rarely.** Use mirrors; log in only for threads or search |
+| **Instagram** | Login wall on page and API; `oEmbed` `400` (*"Media Not Found"*); yt-dlp: *"sent an empty media response… use `--cookies-from-browser`"* | The **media itself** — nothing else | **Yes.** No anonymous path to the media exists |
+| **Facebook** | Plain HTTP `400`; CDP shows a login wall | Public page/post content | **Yes**, but capture-only, inside an authorized session |
+| **Vimeo** | yt-dlp: *"The web client only works when logged-in"* — a platform statement, not a guess | The **media file** (oEmbed still works anonymously for metadata) | **Yes**, only if the clip itself is needed |
+| **YouTube** | `1080p` anonymous (verified `1920x1080` formats available with no account); oEmbed/RSS `200` | Higher tiers, age-gated content, private playlists | **No** — 1080p is enough for reference clips |
+| **Bilibili / Douyin / Zhihu** | `view`/`ranking`/`popular` APIs `200`; Douyin hot-search `200`; Zhihu search `400 {"HitLabels":null}` | Zhihu **search results**; Douyin search (anonymous returns `status_msg:"blocked"`) | **Only for Zhihu/Douyin search** |
+
+### What login does *not* buy
+
+- **It does not bypass rate limiting.** Reddit's RSS `429` and GDELT's `429` are server-side, not session-scoped.
+- **It does not bypass paywalls, CAPTCHAs, or platform bans.** A logged-in session still shows the challenge; it only sees *account-visible* content.
+- **It does not make captures reproducible.** An authenticated capture depends on the account's history, personalization, and subscription state — the same URL yields different content tomorrow. This is the core argument *against* login: it trades auditability for reach.
+- **It does not fix the WAF on Reddit's JSON API** when the request comes from a datacenter IP — the `403` page is served to any session from that address.
+
+### Mechanism, if a login is genuinely needed
+
+Chrome 136+ blocks remote debugging on the default profile, and macOS TCC blocks the shell from reading `…/Google/Chrome/Default/` at all (`cp` and `ditto` both fail with `Operation not permitted`). So the working path is a **dedicated profile the user logs into once, interactively**:
+
+```bash
+# 1. Launch a dedicated profile the user logs into by hand (never automate the login itself)
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9223 \
+  --user-data-dir=<dedicated-profile-dir> \
+  --proxy-server="http://127.0.0.1:10077" \
+  --disable-blink-features=AutomationControlled \
+  "<target-url>"
+# 2. User signs in manually in that window. Chrome persists the session to the profile dir.
+
+# 3. Verify the session reached the page, then export cookies for yt-dlp
+yt-dlp --proxy http://127.0.0.1:10077 \
+  --cookies-from-browser "chrome:<dedicated-profile-dir>" \
+  --cookies <out.txt> --skip-download "<url>"
+```
+
+Verified end-to-end on 2026-11-11: a cookie written through CDP `Network.setCookie` was **decrypted and exported** by yt-dlp (`token_v2`, 1,345 chars, real value) and the probe cookie round-tripped intact. Two gotchas: Chrome flushes the cookie DB to disk **lazily** — a cookie set via CDP is absent from `--cookies-from-browser` until the next flush, so re-export if the first attempt misses it; and `Network.getAllCookies` returns **decrypted values**, so treat the CDP response as credential material and never write it to a repo, log, or summary.
+
+**Standing rule:** credentials never enter the repository, the docs, the logs, or any summary. A capture records *that* a logged-in session was used (`access_path: cdp-authed`), not the session itself.
+
+---
+
 ## Recommended Capture Strategy
 
 1. **Try the cheapest programmatic endpoint first.** For each target channel pick the TIER A route from the matrix (API/RSS/oEmbed) and issue a plain request through `http://127.0.0.1:10077`. Record the HTTP status in the provenance record even on success, so downstream steps can tell "API path" from "rendered path".
 
-2. **Fall back to rendered Chrome via CDP for the same URL.** If the programmatic route returns a shell, a login wall, or a bot check (`403`/`412`/`432`/`429`), drive a headed Chrome with `--remote-debugging-port` + `--proxy-server="http://127.0.0.1:10077"` against the same URL. Never switch to a fresh automation profile for login-walled platforms — reuse the user's existing logged-in profile (Reddit, X, Instagram, Facebook).
+2. **Fall back to rendered Chrome via CDP for the same URL.** If the programmatic route returns a shell, a login wall, or a bot check (`403`/`412`/`432`/`429`), drive a headed Chrome with `--remote-debugging-port` + `--proxy-server="http://127.0.0.1:10077"` against the same URL. Use a **dedicated profile** that the user logs into once by hand when the channel truly requires it (Reddit search, Instagram media, Vimeo media, Zhihu/Douyin search) — the macOS default Chrome profile is unreadable to the shell (TCC) and Chrome 136+ blocks remote debugging on it.
 
 3. **Capture a full-page screenshot plus extracted text from the rendered page.** Use `Page.captureScreenshot` with `captureBeyondViewport: true` for the PNG, and `Runtime.evaluate("document.body.innerText")` for the text layer. Write both next to each other with a shared slug.
 
@@ -208,6 +262,6 @@ Implementation note: Python `websockets`/`requests` on this machine auto-pick th
 
 6. **Rate-limit and dedupe by canonical URL.** Enforce per-channel minimum spacing (Reddit ≥ 5 s, GDELT ≥ 5 s, Semantic Scholar ≥ 2 s) and back off on `429`. Before fetching, resolve redirects to a canonical URL and skip if that URL is already in the evidence index — Reddit, X and Bilibili all hand out multiple URL forms for one resource.
 
-7. **Treat login-walled platforms as capture-only through the user's browser.** X, Facebook, Instagram, Reddit (fresh-profile challenge), LinkedIn and Zhihu search are not scraping targets. Drive them through the user's already-logged-in Chrome via CDP, capture what the session sees, and never attempt credential or token collection. If a capture fails because the session is logged out, record the failure and move on rather than retrying.
+7. **Treat login-walled platforms as capture-only through the user's browser.** Instagram, Facebook, Vimeo media and Zhihu/Douyin search are not scraping targets. Drive them through a dedicated Chrome profile the user logged into themselves, capture what the session sees, and never attempt credential or token collection. If a capture fails because the session is logged out, record the failure and move on rather than retrying. Reddit listing and comment threads do **not** belong on this list — they render anonymously.
 
 8. **Anchor every claim to its tier.** When a produced video cites a fact, the narration script should record whether the underlying source came from a TIER A endpoint (direct API evidence) or a TIER C render (screenshot-backed). Tier A sources can be re-fetched on demand; Tier C captures should be treated as immutable snapshots.
