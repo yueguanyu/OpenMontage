@@ -181,6 +181,7 @@ class HiggsfieldCLIVideo(HiggsfieldCLITool):
 
         operation = inputs.get("operation", "text_to_video")
         media: list[tuple[str, str]] = []
+        extra: dict[str, Any] = {}
 
         if operation == "first_last_frame_to_video":
             if inputs.get("first_frame_path"):
@@ -194,5 +195,10 @@ class HiggsfieldCLIVideo(HiggsfieldCLITool):
                 media.append(("--image-references", str(inputs["image_path"])))
         elif inputs.get("image_path"):
             media.append(("--image-references", str(inputs["image_path"])))
+            # Image-to-video on this CLI is the model's reference mode, not a
+            # separate "i2v" mode: seedance_2_5 accepts t2v, omni_reference,
+            # video_edit and video_extension only, and the CLI rejects
+            # reference media while the mode is still t2v.
+            extra["mode"] = "omni_reference"
 
-        return self._run_generation(inputs, media=media, suffix=".mp4")
+        return self._run_generation(inputs, media=media, suffix=".mp4", extra_params=extra)
