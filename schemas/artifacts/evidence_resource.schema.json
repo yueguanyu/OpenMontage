@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "openmontage/artifacts/evidence_resource",
+  "title": "Evidence Resource",
+  "description": "Provenance six-tuple plus media evidence for one claim used in an episode. Defined per RESOURCE_PREP.md §1: a resource without this tuple may not enter the finished video. Media files live in OpenMontage/projects/<slug>-epNN/research_assets/<claim-id>/ and are referenced here by relative path — this artifact is the auditable index, not the storage.",
+  "type": "object",
+  "required": ["version", "claim_id", "provenance", "access"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0" },
+    "claim_id": {
+      "type": "string",
+      "description": "Matches the script sentence id or beat id this resource supports (e.g. b1s1)."
+    },
+    "episode": {
+      "type": "string",
+      "description": "Episode slug, e.g. EP-01-ai-labeling."
+    },
+    "provenance": {
+      "type": "object",
+      "description": "RESOURCE_PREP §1 six-tuple: where this came from and when.",
+      "required": ["url", "captured_at", "title", "access_path", "http_status", "canonical_url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri" },
+        "captured_at": { "type": "string", "format": "date-time" },
+        "title": { "type": "string" },
+        "canonical_url": { "type": "string", "format": "uri", "description": "Post-redirect final URL; dedup key." },
+        "access_path": {
+          "type": "string",
+          "enum": ["api", "rss", "html", "cdp", "cdp-authed"],
+          "description": "cdp-authed means a logged-in session was used — record the fact, never the session."
+        },
+        "http_status": { "type": "integer" },
+        "notes": { "type": "string", "description": "Fetch method, proxy, retry history." }
+      },
+      "additionalProperties": false
+    },
+    "assets": {
+      "type": "object",
+      "description": "At least one of media/screenshot/transcript must be present, all paths relative to research_assets/<claim_id>/.",
+      "properties": {
+        "media_path": { "type": "string" },
+        "screenshot_path": { "type": "string" },
+        "transcript_path": { "type": "string" },
+        "sha256": { "type": "string", "description": "Hash of the primary media file; audit and re-verify." },
+        "license": { "type": "string", "description": "Stock licence terms; required for stock." }
+      },
+      "additionalProperties": false
+    },
+    "quote": {
+      "type": "string",
+      "description": "Verbatim quote from the source, with timecode or page reference. Required for core facts."
+    },
+    "level": {
+      "type": "string",
+      "enum": ["first-hand", "second-hand"],
+      "description": "First-hand = official/primary source read directly; second-hand = reliable secondary reporting."
+    },
+    "used_in_beat": {
+      "type": "string",
+      "description": "Beat label this resource supports (e.g. 事件 / 约束)."
+    }
+  },
+  "additionalProperties": false
+}

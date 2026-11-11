@@ -16,6 +16,48 @@
       "format": "date",
       "description": "When the research was conducted — freshness matters"
     },
+    "evidence": {
+      "type": "array",
+      "description": "Media evidence backing the data_points: one entry per collected resource (screenshot, clip, transcript), each carrying the RESOURCE_PREP §1 provenance six-tuple. Optional — text-only research may omit it, but any resource that enters the finished video MUST appear here.",
+      "items": {
+        "type": "object",
+        "required": ["claim_id", "provenance", "assets"],
+        "properties": {
+          "claim_id": { "type": "string", "description": "Script sentence/beat id this resource supports." },
+          "episode": { "type": "string" },
+          "provenance": {
+            "type": "object",
+            "required": ["url", "captured_at", "title", "access_path", "http_status", "canonical_url"],
+            "properties": {
+              "url": { "type": "string", "format": "uri" },
+              "captured_at": { "type": "string", "format": "date-time" },
+              "title": { "type": "string" },
+              "canonical_url": { "type": "string", "format": "uri" },
+              "access_path": { "type": "string", "enum": ["api", "rss", "html", "cdp", "cdp-authed"] },
+              "http_status": { "type": "integer" },
+              "notes": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "assets": {
+            "type": "object",
+            "description": "At least one of media/screenshot/transcript.",
+            "properties": {
+              "media_path": { "type": "string" },
+              "screenshot_path": { "type": "string" },
+              "transcript_path": { "type": "string" },
+              "sha256": { "type": "string" },
+              "license": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "quote": { "type": "string" },
+          "level": { "type": "string", "enum": ["first-hand", "second-hand"] },
+          "used_in_beat": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
     "landscape": {
       "type": "object",
       "description": "What already exists in the content landscape",
