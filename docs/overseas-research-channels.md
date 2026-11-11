@@ -248,6 +248,111 @@ Verified end-to-end on 2026-11-11: a cookie written through CDP `Network.setCook
 
 ---
 
+## Browser Operating Protocol: One Instance, Tabs, Vision-Driven
+
+### The two hard rules
+
+**Rule 1 — one browser instance per collection run.** Never launch a second Chrome for a second URL, and never run two instances in parallel. Every channel is driven serially through **tabs** inside the *same* instance.
+
+**Rule 2 — count instances by distinct `--user-data-dir`, not by process count.** One Chrome instance forks a dozen helper processes (`--type=renderer`, `--type=gpu-process`); counting processes falsely looks like a dozen browsers.
+
+```bash
+ps aux | grep "[C]hrome" | grep -oE "\-\-user-data-dir=[^ ]+" | sort -u | wc -l
+```
+
+### Launching the single instance
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9225 \
+  --user-data-dir=<scratch>/cdp1-profile \
+  --proxy-server="http://127.0.0.1:10077" \
+  --disable-blink-features=AutomationControlled \
+  --no-first-run --no-default-browser-check \
+  "<target-url>"
+```
+
+The profile directory lives outside the repo. The proxy must be passed explicitly — `curl` does not inherit the macOS system proxy.
+
+### Attaching without opening a second browser
+
+```bash
+export PATH="$HOME/.nvm/versions/node/v26.13.0/bin:$PATH"
+
+agent-browser --cdp 9225 tab list              # inspect current state
+agent-browser --cdp 9225 tab new "<next-url>"  # new tab in the SAME instance
+agent-browser --cdp 9225 tab t1                 # switch tab
+agent-browser --cdp 9225 screenshot out.png     # screenshot the active tab
+```
+
+Verified on 2026-11-11 against the 9225 instance: `tab list` enumerated t1/t2, `tab new` opened Wikipedia **inside the same instance**, `tab t1` → `tab t2` switched correctly, and both tabs screenshotted to 584 KB / 343 KB of real imagery. The distinct-instance count stayed at 1 throughout.
+
+### Human verification ("Prove your humanity", reCAPTCHA, login walls)
+
+`~/scripts/hermes-visual` drives Hermes with the local vision model (provider `llamacpp3080`, model `Holo4-35B-A3B.i1-IQ3_XS.gguf`) to **look at the screen and click** the challenge control. The model does visual judgement and page interaction; `agent-browser` owns single-instance tab control.
+
+```bash
+cd ~
+~/scripts/hermes-visual "<explicit steps: which URL, which challenge, click what, where to save the screenshot, which title to print>" \
+  --skills agent-browser,agent-desktop
+```
+
+The instruction text must state:
+
+1. Every command attaches with `--cdp 9225` (or `--session-name <name>`) to the **already running** instance, and explicitly says *do not open a new browser instance — use `tab new` / `tab <n>` only*.
+2. When a challenge appears, **click the checkbox** and **wait for the page to load through**.
+3. The **absolute path** for the screenshot and the page title to print.
+4. Skills: at least `agent-browser`; add `agent-desktop` when an OS-level click is needed.
+
+Known traps (all hit in practice):
+
+| Trap | Symptom | Fix |
+|---|---|---|
+| The script's `--timeout` flag does not work | `hermes: '400' is not a 'hermes' command.` | The top-level Hermes CLI has no `--timeout`; use `HERMES_AGENT_TIMEOUT=<seconds>` (default 1800) |
+| The model endpoint is not local | Nothing listening on `127.0.0.1:3080` | Real config lives in `~/.hermes/config.yaml`: `http://192.168.0.100:5080/v1`; the `106.54.33.37:50080` in the script comment is stale |
+| OOM kill under memory pressure | Task dies, screenshot is a ~1.8 KB blank PNG | Close surplus Chrome instances first; watch `sysctl vm.swapusage` |
+
+Verified success on 2026-11-11: the 3080 model attached to the 9225 instance, found Reddit r/technology already past the reCAPTCHA, confirmed posts had rendered, saved `hv2.png`, and printed the title `/r/Technology`. Visual check confirmed a real dark-mode r/technology feed — post "Norway Deploys Over 2,000 Underwater AI Laser Robots to Eliminate Salmon Lice" by `u/eflap1701`, sidebar showing 4.67M members / 92,000 online — and no verification elements at all.
+
+### When is a screenshot actually a success?
+
+All four must hold:
+
+1. The command **exited 0**.
+2. The file **exists and is non-empty** (tens of KB at minimum; ~1 KB means a blank page).
+3. `agent-browser get title` **returns the expected title**.
+4. The image has been **visually inspected** (`vision_analyze`) and shows real rendered content — not a skeleton, an error page, or a challenge screen.
+
+Step 4 is the one that gets skipped. On 2026-11-11 a `hv_test.png` existed at 1,855 bytes and turned out to be a **completely blank white page**. The file existing is not the screenshot succeeding.
+
+### Per-channel deep-operation loop
+
+1. Pick **one** channel; record its canonical URL, target fields, and access route.
+2. Launch **or attach to** the single Chrome instance. Never start a second one in parallel.
+3. Take over with `agent-browser --cdp 9225` / `--session-name <name>`.
+4. `tab list` first, then `tab new` to add tabs and `tab <id>` to switch.
+5. On a challenge or login wall, call `~/scripts/hermes-visual` (skills: at least `agent-browser,agent-desktop`).
+6. The vision model reads the active tab's screenshot, locates the control, clicks, waits for the reload.
+7. Verify with `tab list` + page title + body text + HTTP/status text.
+8. **One tab serves one channel or one explicit resource stage.** Close spent tabs; **keep the main instance alive**.
+9. Write screenshots outside the repo, confirm the file is non-empty, then visually inspect.
+10. Record `auth_mode=session_browser`, `access_path=cdp-authed`, `captured_at`, `http_status`, `canonical_url`, `sha256`, and the licence.
+11. **Never write cookies, tokens, or account names into logs beside the screenshot or into the repo.**
+
+### Can a regular (non-test-mode) Chrome be attached over CDP?
+
+Yes, with conditions:
+
+| Case | Attachable? | Condition |
+|---|---|---|
+| A dedicated instance launched with `--remote-debugging-port` | ✅ Yes | Verified: `agent-browser --cdp 9225` runs `tab new` / `tab` / `screenshot`, instance count stays 1 |
+| The user's everyday Chrome (already running, no debug port) | ❌ No | Its launch args carry no `--remote-debugging-port`, so there is no CDP endpoint; Chrome 136+ also forbids enabling remote debugging on the default profile |
+| `agent-browser --profile Default` to reuse the everyday profile | ⚠️ Unreliable | Observed `Resource temporarily unavailable (os error 35)` / `EOF while parsing`; cookies read in that mode may come from agent-browser's own restore cache (`~/.agent-browser/sessions/*.json`), **not** the everyday profile's live login state — do not read them as proof of a logged-in session |
+
+**Bottom line:** when a login state is required, start a **dedicated profile instance** (debug port + proxy) and have the user sign in once in that window. Reusing the everyday Chrome is only possible if the user restarts it with `--remote-debugging-port` themselves.
+
+---
+
 ## Recommended Capture Strategy
 
 1. **Try the cheapest programmatic endpoint first.** For each target channel pick the TIER A route from the matrix (API/RSS/oEmbed) and issue a plain request through `http://127.0.0.1:10077`. Record the HTTP status in the provenance record even on success, so downstream steps can tell "API path" from "rendered path".
