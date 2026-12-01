@@ -1158,16 +1158,14 @@ class VideoCompose(BaseTool):
         # remove it before creating a real staging directory.
         if staging_dir.is_symlink() or (staging_dir.exists() and staging_dir.is_dir()
                                         and staging_dir.resolve() != staging_dir):
-            try:
-                staging_dir.unlink()
-            except (OSError, PermissionError):
-                import platform as _platform
-                if _platform.system() == "Windows":
-                    # Windows directory junctions need rmdir, not unlink
-                    import subprocess as _sp
-                    _sp.run(["cmd", "/c", "rmdir", str(staging_dir)], check=True)
-                else:
-                    staging_dir.rmdir()
+            import shutil as _shutil
+            import platform as _platform
+            if _platform.system() == "Windows":
+                # Windows directory junctions need rmdir, not unlink
+                import subprocess as _sp
+                _sp.run(["cmd", "/c", "rmdir", str(staging_dir)], check=True)
+            else:
+                _shutil.rmtree(staging_dir)
 
         staging_dir.mkdir(parents=True, exist_ok=True)
 
